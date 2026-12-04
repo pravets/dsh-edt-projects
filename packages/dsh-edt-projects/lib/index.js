@@ -76,6 +76,9 @@ import {
   writeWorkspaceSnapshot,
 } from './workspace.mjs';
 import { acquireLock, cmdInit, cmdStop as stopWorkspaceNow, lockState, releaseLock } from './workspace-run.mjs';
+import { createEdtStatusContract } from './edt-status-contract.mjs';
+import { EdtStatusService } from './edt-status-service.mjs';
+import { readProjectStatus } from './project-status-provider.mjs';
 
 const HEADER = `## Работа с 1С через MCP
 
@@ -409,8 +412,34 @@ const textTool = (toolName, description, parameters, execute) => {
 /** Подпись конфигурации для обнаружения изменений при edt_reload. */
 const signatureOf = (entry, root) => JSON.stringify({ config: mountConfig(entry), root });
 
-const activationReason = (activation) => {
-  switch (activation.reason) {
+/**
+ * Сигнал «что-то изменилось» для потока панели.
+ *
+ * Один ожидающий промис на всех подписчиков: панель не создаёт таймеров и не
+ * опрашивает файлы. После `notify()` подписчики получают новый промис, поэтому
+ * событие не теряется.
+ */
+export function createChangeSignal() {
+  let resolve;
+  let promise = new Promise((done) => {
+    resolve = done;
+  });
+  return {
+    get promise() {
+      return promise;
+    },
+    notify() {
+      const done = resolve;
+      promise = new Promise((next) => {
+        resolve = next;
+      });
+      done();
+    },
+  };
+}
+
+
+const activationReason = (activation) => {  switch (activation.reason) {
     case 'enabled':
       return 'enabled: true в настройках';
     case 'disabled':
@@ -466,6 +495,9 @@ export async function apply(ctx, config) {
   const watchedProjects = new Set();
   const loggedErrors = new Set();
   let skillsControl;
+  /** Сигнал изменений для панели; назначается при подключении сервиса. */
+  let panelNotifier;
+  const panelChanges = createChangeSignal();
 
   const originCwdOf = (agent) => sessionCwd(agent, ctx.workingDirectory);
   const workCwdOf = (agent) => {
@@ -561,6 +593,46 @@ export async function apply(ctx, config) {
     if (context.enabledRepositories.length > 0) return context.enabledRepositories[0].root;
     return context.cwd;
   };
+
+  /**
+   * Порт для панели: те же чтения, что у инструментов, без мутаций.
+   *
+   * Поле `changed` — обещание ближайшего изменения; его выполняет
+   * `panelNotifier`, который дёргают существующие watcher'ы и статусы MCP.
+   */
+  const statusPorts = () => ({
+    projectContextForCwd: (cwd, agent) => (agent === undefined ? projectContextForCwd(cwd) : contextFor(agent)),
+    describeWorkspace,
+    configuredEntries: (context) =>
+      entriesFor(context).map((entry) => ({
+        name: entry.name,
+        configured: entry.unavailable !== true,
+        // Без живого агента сервер ещё не смонтирован: eager-сервер честно
+        // называется «настроен», а не «подключён».
+        state:
+          entry.unavailable === true
+            ? 'unavailable'
+            : entry.lazy === true
+              ? 'lazy'
+              : entry.provisioned === true
+                ? 'provisioned'
+                : 'configured',
+        scope: 'session',
+        transport: entry.provisioned === true ? 'lsp+mcp' : entry.transport,
+        root: entry.raw?.root,
+        endpoint: entry.raw?.url,
+        tools: undefined,
+      })),
+    liveServerRows: (agent, deps) => snapshot(agent, { alive: deps }),
+    logsDirOf: (workspace) =>
+      typeof workspace?.buildDir === 'string' ? join(workspace.buildDir, 'logs') : undefined,
+    cwdOf,
+    alive: cheapAlive,
+    workspaceRegistry: ctx.get('workspaceRegistry'),
+    agents: ctx.get('agents'),
+    sessionPersistence: ctx.get('sessionPersistence'),
+    projectionCache: ctx.get('sessionProjectionCache'),
+  });
 
   /** Дешёвая проверка живости: без tasklist, чтобы не звать её на каждом шаге. */
   const cheapAlive = (pid) => pidAlive(pid);
@@ -712,6 +784,8 @@ export async function apply(ctx, config) {
     item.supervisor = null;
     item.error = null;
     item.signature = undefined;
+    item.watchedCell = undefined;
+    panelNotifier?.();
   };
 
   /**
@@ -841,6 +915,7 @@ export async function apply(ctx, config) {
         await legacy.fiber;
         // Хендл статуса читаем после settle: до активации cell ещё не зарегистрирован.
         item.statusCell = legacy.statusOf?.(legacy.fiber) ?? undefined;
+        watchStatusCell(item);
       } else {
         const config = host.validate(mountConfig(resolvedEntry), ['servers', resolvedEntry.name]);
         const instance = host.mount(config);
@@ -849,6 +924,7 @@ export async function apply(ctx, config) {
         item.signature = signatureOf(resolvedEntry, root);
         item.suppressed = false;
         item.statusCell = await instance.ready;
+        watchStatusCell(item);
       }
     } catch (error) {
       item.error = error instanceof Error ? error.message : String(error);
@@ -859,11 +935,30 @@ export async function apply(ctx, config) {
         item.supervisor = null;
       }
     }
+    watchStatusCell(item);
+    panelNotifier?.();
     return { already: false, tools: toolNamesOf(agent, serverName).length, error: item.error };
   };
 
-  const unmount = async (agent, serverName) => {
-    const context = contextFor(agent);
+  /**
+   * Пересылает изменения статуса MCP в панель.
+   *
+   * Подписка живёт на самом status cell и переустанавливается при повторном
+   * монтировании: старый cell мог быть уже detached.
+   */
+  const watchStatusCell = (item) => {
+    const cell = item?.statusCell;
+    if (cell === undefined || typeof cell.onChange !== 'function') return;
+    if (item.watchedCell === cell) return;
+    item.watchedCell = cell;
+    try {
+      cell.onChange(() => panelNotifier?.());
+    } catch {
+      // Status cell мог быть уже закрыт — это не повод валить монтирование.
+    }
+  };
+
+  const unmount = async (agent, serverName) => {    const context = contextFor(agent);
     const entry = entriesFor(context).find((candidate) => candidate.name === serverName);
     const map = mapFor(agent);
     const item = map.get(serverName);
@@ -920,6 +1015,7 @@ export async function apply(ctx, config) {
     try {
       const watcher = watch(path, { persistent: false }, () => {
         invalidateSkills();
+        panelNotifier?.();
         ctx.logger?.warn?.(`mcp-hub: настройки изменились (${path}). Примените их через edt_reload.`);
       });
       watcher.on('error', () => {});
@@ -1568,6 +1664,40 @@ export async function apply(ctx, config) {
   // edt_config остаётся глобальным: это единственная точка входа, которой
   // включают проект, поэтому он не может зависеть от активации.
   ctx.tools.register(configTool());
+
+  // --- панель состояния (read-only) -----------------------------------------
+  // Сервис отдаёт тот же снимок, что видят агентские инструменты, но не имеет
+  // доступа к мутациям: mount/unmount/reload/ensureWorkspace сюда не передаются.
+  // Регистрация контракта — ручная: официальный Typert-генератор не применим к
+  // внешнему пакету (см. комментарий в lib/edt-status-contract.mjs).
+  ctx.inject(['typert'], (inner) => {
+    // Провайдер снимка: единственный владелец правил чтения, тот же, что у
+    // инструментов. Изменения приходят из существующих watcher'ов и статусов
+    // MCP; собственного журнала панель не заводит.
+    const changes = panelChanges;
+    const service = new EdtStatusService(ctx, {
+      logger: ctx.logger,
+      provider: Object.assign(
+        async (request, { signal } = {}) => {
+          signal?.throwIfAborted?.();
+          return readProjectStatus(request, statusPorts(), { alive: cheapAlive });
+        },
+        { changed: changes.promise },
+      ),
+    });
+    ctx.effect(() => () => service.dispose(), 'edt-status: dispose');
+    if (typeof inner.typert.register === 'function') {
+      const contract = createEdtStatusContract();
+      inner.typert.register({
+        package: 'dsh-edt-projects',
+        face: 'host',
+        schemas: contract.schemas,
+        model: contract.model,
+        invocations: contract.invocations,
+      });
+    }
+    panelNotifier = () => changes.notify();
+  });
 
   // --- навыки, поставляемые с бандлом ---
   // Провайдер глобальный, но отдаёт навыки только для включённого проекта;

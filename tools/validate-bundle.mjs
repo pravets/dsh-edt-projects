@@ -97,10 +97,23 @@ if (manifest) {
   if (listed.length > 0) pass(`files: ${listed.length} шт.`);
 
   // Всё, что объявлено в files, должно попасть в tarball; экспорт иконки/локалей — тоже.
+  // exports может быть строкой или условиями {types, default}: берём default.
+  const exportTarget = (value) =>
+    typeof value === 'string'
+      ? value
+      : typeof value?.default === 'string'
+        ? value.default
+        : typeof value?.types === 'string'
+          ? value.types
+          : undefined;
   for (const [key, value] of Object.entries(manifest.exports ?? {})) {
-    const target = String(value).replace('./', '');
-    const found = expand(target);
-    if (found.length === 0) fail(`package.json: exports["${key}"] указывает на ${value}, файлов нет`);
+    const target = exportTarget(value);
+    if (target === undefined) {
+      fail(`package.json: exports["${key}"] не содержит строкового пути`);
+      continue;
+    }
+    const found = expand(String(target).replace('./', ''));
+    if (found.length === 0) fail(`package.json: exports["${key}"] указывает на ${target}, файлов нет`);
   }
 
   // Версия объявлена в четырёх местах: корень, бандл и два поля lock.
@@ -118,6 +131,40 @@ if (manifest) {
     fail(`версии расходятся: бандл ${manifest.version}, ${mismatched.map(([where, version]) => `${where} ${version}`).join(', ')}`);
   } else {
     pass(`версии согласованы: ${versionSources.map(([where]) => where).join(', ')} — ${manifest.version}`);
+  }
+
+  // Клиентская часть публикуется как модуль загрузчика: проверяем формат,
+  // отсутствие второй копии React и наличие обоих слотов панели.
+  const clientEntry = manifest.exports?.['./client'];
+  const clientPath = typeof clientEntry === 'string' ? clientEntry : clientEntry?.default;
+  if (typeof clientPath !== 'string') {
+    fail('package.json: нет exports["./client"] — панель не загрузится в браузере');
+  } else if (!existsSync(join(bundleDir, clientPath))) {
+    fail(`package.json: ${clientPath} не собран — запустите npm run build:client`);
+  } else {
+    const source = readFileSync(join(bundleDir, clientPath), 'utf8');
+    if (!source.includes('window.__ModuleLoader__.load(')) fail(`${clientPath}: не формат загрузчика DSH`);
+    else pass(`${clientPath}: модуль загрузчика`);
+    if (!/require\("react"\)/.test(source)) fail(`${clientPath}: react не берётся из таблицы загрузчика`);
+    if (/react-dom\/client|react\.production/.test(source)) fail(`${clientPath}: попала вторая копия React`);
+    for (const pattern of [/sidebar\.panellist/, /name:\s*["'`]main["'`]/]) {
+      if (!pattern.test(source)) fail(`${clientPath}: нет регистрации слота по ${pattern}`);
+    }
+    if (!/PANEL_ID/.test(source)) fail(`${clientPath}: нет общего id панели для sidebar и main`);
+    else if (!/exports\.apply/.test(source)) fail(`${clientPath}: нет apply()`);
+  }
+
+  // ./remote — дескрипторы для $mount; без них клиент не смонтирует namespace.
+  const remoteEntry = manifest.exports?.['./remote'];
+  const remotePath = typeof remoteEntry === 'string' ? remoteEntry : remoteEntry?.default;
+  if (typeof remotePath !== 'string') {
+    fail('package.json: нет exports["./remote"] — клиент не смонтирует контракт панели');
+  } else if (!existsSync(join(bundleDir, remotePath))) {
+    fail(`package.json: ${remotePath} не собран — запустите npm run build:client`);
+  } else {
+    const source = readFileSync(join(bundleDir, remotePath), 'utf8');
+    if (!source.includes('createTypertRemoteInfo')) fail(`${remotePath}: нет контракта Typert`);
+    else pass(`${remotePath}: контракт Typert`);
   }
 
   // --- совместимость с DSH ---------------------------------------------------

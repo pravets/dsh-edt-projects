@@ -1,0 +1,207 @@
+// Проверка собранного клиента и контракта без браузера и без профиля.
+//
+// Запускается в Node: подменяет window/__ModuleLoader__/document и проверяет,
+// что модуль регистрирует именно те слоты, которые нужны панели, и что при
+// активации он не вызывает ничего, меняющего окружение.
+//
+// Запуск: node tools/verify-client.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const clientFile = join(root, 'packages', 'dsh-edt-projects', 'lib', 'client.js');
+const remoteFile = join(root, 'packages', 'dsh-edt-projects', 'lib', 'remote.js');
+
+/** Минимальная заглушка React: панель не рендерится, проверяется регистрация. */
+const reactStub = {
+  createElement: (type, props, ...children) => ({ type, props, children }),
+  Fragment: Symbol('Fragment'),
+  useCallback: (fn) => fn,
+  useEffect: () => {},
+  useMemo: (fn) => fn(),
+  useRef: (value) => ({ current: value }),
+  useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
+};
+
+/** Заглушки внешних модулей, которые обычно отдаёт загрузчик. */
+const modules = {
+  react: reactStub,
+  'react/jsx-runtime': { jsx: reactStub.createElement, jsxs: reactStub.createElement, Fragment: reactStub.Fragment },
+  zod: (await import('zod')).z ?? (await import('zod')),
+};
+
+const results = [];
+const ok = (message) => results.push({ level: 'ok', message });
+const fail = (message) => results.push({ level: 'fail', message });
+
+// --- клиент ---------------------------------------------------------------
+/** Собирает контекст-заглушку и запускает apply() собранного модуля. */
+function loadClient() {
+  const registered = [];
+  const effects = [];
+  /** Колбэк инъекции слота: возвращает функцию-регистратор. */
+  const ctx = {
+    locale: {
+      register: (ns, dictionaries) => {
+        assert.equal(ns, 'edtStatus');
+        assert.equal(typeof dictionaries.en, 'object');
+        assert.equal(typeof dictionaries.ru, 'object');
+        return () => {};
+      },
+      bind: () => (key) => key,
+    },
+    slots: {
+      inject: (name, callback) => {
+        registered.push({ name, callback });
+        return () => {};
+      },
+      register: (options) => {
+        registered.push({ options });
+        return () => {};
+      },
+    },
+    effect: (fn) => {
+      effects.push(fn);
+      return () => {};
+    },
+    // Всё, что меняет окружение, панель не должна даже трогать.
+    remote: {
+      edtStatus: {
+        read: async () => {
+          throw new Error('read не должен вызываться при загрузке модуля');
+        },
+        follow: () => {
+          throw new Error('follow не должен вызываться при загрузке модуля');
+        },
+      },
+    },
+  };
+
+  let factory;
+  /** Стили, реально добавленные в head: проверяем, что apply их установил. */
+  const appended = [];
+  const documentStub = {
+    head: {
+      appendChild(element) {
+        appended.push(element);
+      },
+    },
+    getElementById: (id) => appended.find((element) => element.id === id) ?? null,
+    createElement: () => ({ id: '', textContent: '' }),
+  };
+  globalThis.window = {
+    __ModuleLoader__: {
+      load: ({ id, factory: made }) => {
+        assert.equal(id, 'dsh-edt-projects');
+        factory = made;
+      },
+    },
+  };
+  globalThis.document = documentStub;
+
+  // Выполняем файл как браузер: он сам вызывает loader.load.
+  const code = readFileSync(clientFile, 'utf8');
+  new Function('window', 'document', 'globalThis', code)(globalThis.window, documentStub, globalThis);
+
+  assert.equal(typeof factory, 'function', 'загрузчик не получил factory');
+  const exports = factory((name) => {
+    const module = modules[name];
+    if (module === undefined) throw new Error(`неизвестный внешний модуль: ${name}`);
+    return module;
+  });
+  return { exports, registered, effects, ctx, appended };
+}
+
+try {
+  const { exports, registered, effects, ctx, appended } = loadClient();
+  assert.equal(typeof exports.apply, 'function');
+  ok('клиент экспортирует apply()');
+
+  const inject = exports.inject ?? [];
+  assert.ok(inject.includes('slots'), 'slots обязателен');
+  assert.ok(inject.includes('remote.edtStatus'), 'remote.edtStatus обязателен');
+  ok(`inject: ${inject.join(', ')}`);
+
+  exports.apply(ctx);
+  // Инъекции слотов выполняются их владельцами; здесь вызываем сразу, чтобы
+  // проверить, что зарегистрировано.
+  for (const entry of registered) entry.callback?.();
+
+  // Стиль обязан оказаться в DOM: имя установщика в обёртке и в apply() —
+  // единственная связь, и разошедшееся имя раньше проходило молча.
+  const style = appended.find((element) => element.id === 'dsh-edt-projects-panel');
+  assert.ok(style, 'apply() не установил лист стилей панели');
+  assert.ok(style.textContent.includes('.edt-page'), 'лист стилей пуст или без классов панели');
+  ok(`стиль установлен: ${style.textContent.length} байт`);
+
+  const slotted = registered.filter((item) => item.options !== undefined).map((item) => item.options);
+  const panellist = slotted.find((options) => options.name === 'sidebar.panellist');
+  const main = slotted.find((options) => options.name === 'main');
+  assert.ok(panellist, 'нет регистрации sidebar.panellist');
+  assert.ok(main, 'нет регистрации main');
+  assert.equal(panellist.id, main.key, 'id панели и ключ main должны совпадать');
+  assert.equal(panellist.id, 'edt-status');
+  assert.ok(typeof panellist.label === 'function', 'у панели нет метки');
+  ok(`слоты: sidebar.panellist + main, id=${panellist.id}`);
+
+  // Стиль устанавливается один раз и не падает без DOM.
+  const effectsText = effects.map((fn) => fn.toString()).join('\n');
+  assert.ok(effects.length > 0, 'apply не зарегистрировал эффектов');
+  ok(`эффектов зарегистрировано: ${effects.length}`);
+
+  // Никаких вызовов окружения при активации. Ищем вызовы, а не упоминания:
+  // строка «Overridden by edt_workspace root» — это текст подсказки.
+  const bundle = readFileSync(clientFile, 'utf8');
+  const forbiddenCalls = [
+    /\.edt_pin\s*\(/,
+    /\.edt_workspace\s*\(/,
+    /\.edt_reload\s*\(/,
+    /\bensureWorkspace\s*\(/,
+    /\bmountServer\s*\(/,
+    /\bmount\s*\(\s*["']/,
+    /\bunmount\s*\(/,
+    /\breload\s*\(\s*["']/,
+  ];
+  for (const pattern of forbiddenCalls) {
+    assert.equal(pattern.test(bundle), false, `клиент содержит вызов, меняющий окружение: ${pattern}`);
+  }
+  ok('клиент не вызывает действий, меняющих окружение');
+} catch (error) {
+  fail(`клиент: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+// --- контракт ./remote ----------------------------------------------------
+try {
+  const remoteCode = readFileSync(remoteFile, 'utf8');
+  assert.match(remoteCode, /createTypertRemoteInfo/);
+  const mod = await import(new URL(`file://${remoteFile.replaceAll('\\', '/')}`));
+  const info = mod.default ?? mod.TYPERT_REMOTE;
+  assert.ok(info, 'нет default-экспорта контракта');
+  assert.equal(info.package, 'dsh-edt-projects');
+  assert.ok(Array.isArray(info.descriptors));
+  const endpoints = info.descriptors.map((descriptor) => `${descriptor.namespace}/${descriptor.method}`).sort();
+  assert.deepEqual(endpoints, ['edtStatus/follow', 'edtStatus/read']);
+  for (const descriptor of info.descriptors) {
+    for (const parameter of descriptor.parameters) {
+      assert.equal(parameter.codec.mode, 'strict', `${descriptor.method}:${parameter.name} не strict`);
+    }
+    assert.equal(descriptor.result.mode, 'strict');
+  }
+  ok(`контракт: ${endpoints.join(', ')}; все кодеки strict`);
+} catch (error) {
+  fail(`контракт: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+for (const item of results) {
+  console.log(`  ${item.level === 'ok' ? 'ok  ' : 'FAIL'} ${item.message}`);
+}
+const failures = results.filter((item) => item.level === 'fail');
+if (failures.length > 0) {
+  console.error(`\nПроверка клиента: ${failures.length} замечание(й).`);
+  process.exitCode = 1;
+} else {
+  console.log(`\nПроверка клиента: без замечаний (${results.length} проверок).`);
+}
