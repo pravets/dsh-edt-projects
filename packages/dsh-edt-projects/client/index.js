@@ -8,6 +8,7 @@
 // Панель read-only: здесь нет ни одного вызова, меняющего окружение.
 
 import React from 'react';
+import { TYPERT_REMOTE } from './contract.js';
 import { useProjectStatus } from './useProjectStatus.js';
 import { EdtStatusPage } from './components/EdtStatusPage.jsx';
 import { EdtStatusIcon } from './components/EdtStatusIcon.jsx';
@@ -22,16 +23,26 @@ export const NS = 'edtStatus';
 /** Идентификатор панели: одинаковый в sidebar.panellist и main. */
 export const PANEL_ID = 'edt-status';
 
-/** Сервисы, без которых панель не работает. */
-export const inject = ['slots', 'locale', 'remote', 'remote.edtStatus'];
+/**
+ * Сервисы, без которых панель не работает.
+ *
+ * `remote` нужен для $mount: namespace `remote.edtStatus` появляется только
+ * после монтирования собственного контракта, поэтому объявлять его в inject
+ * без монтирования нельзя — Cordis тогда просто не вызовет apply().
+ */
+export const inject = ['slots', 'locale', 'remote'];
 
 /**
  * Регистрирует панель и её страницу.
  * @param ctx - браузерный Cordis Context.
  */
-export function apply(ctx) {
+export async function apply(ctx) {
   // Стиль собирается в lib/client.js и устанавливается один раз на странице.
   globalThis.__dshEdtPanelStyle?.();
+
+  // Контракт монтируется первым: без него remote.edtStatus не существует.
+  ctx.effect(() => ctx.remote.$mount(TYPERT_REMOTE), 'edt-status: mount contract');
+
   ctx.effect(() => ctx.locale.register(NS, { en, ru }), 'edt-status: dictionaries');
 
   ctx.slots.inject('sidebar.panellist', () =>
@@ -54,7 +65,8 @@ export function apply(ctx) {
         key: PANEL_ID,
         locale: NS,
         // Namespace Remote приходит замыканием: странице не нужен ни Context,
-        // ни чужие сервисы.
+        // ни чужие сервисы. Слот рендерится после монтирования контракта,
+        // потому что apply() не завершится раньше.
         inject: () => ({ remote: ctx.remote }),
       },
       EdtStatusPanel,

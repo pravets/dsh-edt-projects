@@ -40,7 +40,171 @@ window.__ModuleLoader__.load({
     	enumerable: true
     }) : target, mod));
     let react = require("react");
+    let zod = require("zod");
+    let _deepseek_ai_dsh_typert_protocol_remote_info = require("@deepseek-ai/dsh-typert-protocol/remote-info");
     react = __toESM(react, 1);
+    // packages/dsh-edt-projects/client/contract.js
+    const requestSchema = () => zod.z.object({
+    	workspaceId: zod.z.string().min(1),
+    	sessionId: zod.z.string().min(1)
+    });
+    const diagnosticSchema = () => zod.z.object({
+    	source: zod.z.string(),
+    	kind: zod.z.string(),
+    	message: zod.z.string()
+    });
+    const importSchema = () => zod.z.object({
+    	current: zod.z.number(),
+    	total: zod.z.number(),
+    	project: zod.z.string().optional()
+    });
+    const memoryWarningSchema = () => zod.z.object({
+    	usedMb: zod.z.number().optional(),
+    	totalMb: zod.z.number().optional(),
+    	text: zod.z.string().optional()
+    });
+    const workspaceRouteSchema = () => zod.z.object({
+    	state: zod.z.string(),
+    	status: zod.z.string().optional(),
+    	reason: zod.z.string().optional(),
+    	message: zod.z.string().optional(),
+    	buildDir: zod.z.string().optional(),
+    	wsDir: zod.z.string().optional(),
+    	wsName: zod.z.string().optional(),
+    	logsDir: zod.z.string().optional(),
+    	port: zod.z.number().optional(),
+    	pid: zod.z.number().optional(),
+    	startedAt: zod.z.string().optional()
+    });
+    const statusSchema = () => zod.z.object({
+    	schemaVersion: zod.z.number(),
+    	workspace: zod.z.object({
+    		id: zod.z.string().optional(),
+    		title: zod.z.string().optional(),
+    		path: zod.z.string().optional(),
+    		sessionId: zod.z.string().optional()
+    	}),
+    	readAt: zod.z.string(),
+    	activation: zod.z.object({
+    		enabled: zod.z.boolean(),
+    		reason: zod.z.string(),
+    		entry: zod.z.string().optional(),
+    		inherited: zod.z.boolean()
+    	}),
+    	route: zod.z.object({
+    		kind: zod.z.enum([
+    			"main-checkout",
+    			"linked-worktree",
+    			"no-repository"
+    		]),
+    		cwd: zod.z.string().optional(),
+    		root: zod.z.string().optional(),
+    		mainRoot: zod.z.string().optional(),
+    		workspaceOverride: zod.z.boolean(),
+    		workspace: workspaceRouteSchema(),
+    		repositories: zod.z.array(zod.z.object({
+    			root: zod.z.string().optional(),
+    			mainRoot: zod.z.string().optional(),
+    			isWorktree: zod.z.boolean()
+    		}))
+    	}),
+    	edt: zod.z.object({
+    		process: zod.z.enum([
+    			"alive",
+    			"not-running",
+    			"unknown"
+    		]),
+    		health: zod.z.enum([
+    			"ready",
+    			"not-ready",
+    			"unknown"
+    		]),
+    		phase: zod.z.string().optional(),
+    		since: zod.z.string().optional(),
+    		updated: zod.z.string().optional(),
+    		elapsedMs: zod.z.number().optional(),
+    		updatedAgoMs: zod.z.number().optional(),
+    		detail: zod.z.string().optional(),
+    		import: importSchema().optional(),
+    		importedCount: zod.z.number().optional(),
+    		memoryWarning: memoryWarningSchema().optional(),
+    		warnings: zod.z.array(zod.z.string()),
+    		dataUpdatedAt: zod.z.string().optional(),
+    		tools: zod.z.number().optional(),
+    		toolsKnown: zod.z.boolean(),
+    		reason: zod.z.string().optional()
+    	}),
+    	servers: zod.z.array(zod.z.object({
+    		name: zod.z.string(),
+    		configured: zod.z.boolean(),
+    		state: zod.z.string(),
+    		scope: zod.z.string(),
+    		transport: zod.z.string().optional(),
+    		root: zod.z.string().optional(),
+    		endpoint: zod.z.string().optional(),
+    		tools: zod.z.number().optional(),
+    		connection: zod.z.string().optional(),
+    		error: zod.z.string().optional()
+    	})),
+    	diagnostics: zod.z.array(diagnosticSchema()),
+    	capabilities: zod.z.object({ commands: zod.z.array(zod.z.string()) })
+    });
+    const frameSchema = () => zod.z.union([
+    	zod.z.object({
+    		type: zod.z.literal("baseline"),
+    		status: statusSchema()
+    	}),
+    	zod.z.object({
+    		type: zod.z.literal("changed"),
+    		status: statusSchema()
+    	}),
+    	zod.z.object({
+    		type: zod.z.literal("reset"),
+    		status: statusSchema()
+    	})
+    ]);
+    const codec = (typeSymbol, create) => ({
+    	mode: "strict",
+    	typeSymbol,
+    	create
+    });
+    const PACKAGE = "dsh-edt-projects";
+    const NAMESPACE = "edtStatus";
+    const requestCodec = (endpoint) => codec(`${PACKAGE}#${NAMESPACE}/${endpoint}:request`, requestSchema);
+    const spec = {
+    	package: PACKAGE,
+    	methods: {
+    		[`${NAMESPACE}/read`]: {
+    			service: "edtStatus",
+    			description: "Read the 1C project status for one Workspace Session.",
+    			invocation: { kind: "direct" },
+    			parameters: [{
+    				name: "request",
+    				wire: "request",
+    				source: "json",
+    				codec: requestCodec("read")
+    			}],
+    			cancellation: { parameter: "signal" },
+    			result: codec(`${PACKAGE}#${NAMESPACE}/read:result`, statusSchema)
+    		},
+    		[`${NAMESPACE}/follow`]: {
+    			service: "edtStatus",
+    			description: "Follow the 1C project status while the panel is visible.",
+    			mode: "stream",
+    			invocation: { kind: "direct" },
+    			parameters: [{
+    				name: "request",
+    				wire: "request",
+    				source: "json",
+    				codec: requestCodec("follow")
+    			}],
+    			cancellation: { parameter: "signal" },
+    			result: codec(`${PACKAGE}#${NAMESPACE}/follow:result`, frameSchema)
+    		}
+    	}
+    };
+    /** Контракт для ctx.remote.$mount(); экспорт по умолчанию — требование загрузчика. */
+    const TYPERT_REMOTE = (0, _deepseek_ai_dsh_typert_protocol_remote_info.createTypertRemoteInfo)(spec, zod.z);
     // packages/dsh-edt-projects/client/api.js
     /**
     * Человеческое сообщение из RemoteFailure или исключения.
@@ -860,19 +1024,25 @@ window.__ModuleLoader__.load({
     const NS = "edtStatus";
     /** Идентификатор панели: одинаковый в sidebar.panellist и main. */
     const PANEL_ID = "edt-status";
-    /** Сервисы, без которых панель не работает. */
+    /**
+    * Сервисы, без которых панель не работает.
+    *
+    * `remote` нужен для $mount: namespace `remote.edtStatus` появляется только
+    * после монтирования собственного контракта, поэтому объявлять его в inject
+    * без монтирования нельзя — Cordis тогда просто не вызовет apply().
+    */
     const inject = [
     	"slots",
     	"locale",
-    	"remote",
-    	"remote.edtStatus"
+    	"remote"
     ];
     /**
     * Регистрирует панель и её страницу.
     * @param ctx - браузерный Cordis Context.
     */
-    function apply(ctx) {
+    async function apply(ctx) {
     	globalThis.__dshEdtPanelStyle?.();
+    	ctx.effect(() => ctx.remote.$mount(TYPERT_REMOTE), "edt-status: mount contract");
     	ctx.effect(() => ctx.locale.register(NS, {
     		en,
     		ru

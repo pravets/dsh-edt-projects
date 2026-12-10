@@ -31,6 +31,11 @@ const modules = {
   react: reactStub,
   'react/jsx-runtime': { jsx: reactStub.createElement, jsxs: reactStub.createElement, Fragment: reactStub.Fragment },
   zod: (await import('zod')).z ?? (await import('zod')),
+  // Контракт монтируется через настоящий createTypertRemoteInfo, поэтому
+  // подставляем реальную реализацию, а не заглушку.
+  '@deepseek-ai/dsh-typert-protocol/remote-info': await import(
+    '@deepseek-ai/dsh-typert-protocol/remote-info'
+  ),
 };
 
 const results = [];
@@ -42,6 +47,8 @@ const fail = (message) => results.push({ level: 'fail', message });
 function loadClient() {
   const registered = [];
   const effects = [];
+  /** Контракты, реально переданные в ctx.remote.$mount(). */
+  const mounted = [];
   /** Колбэк инъекции слота: возвращает функцию-регистратор. */
   const ctx = {
     locale: {
@@ -69,6 +76,12 @@ function loadClient() {
     },
     // Всё, что меняет окружение, панель не должна даже трогать.
     remote: {
+      // Монтирование контракта: без него remote.edtStatus не появится, и
+      // Cordis никогда не вызовет apply(). Именно эта связка и ломалась.
+      $mount: async (contribution) => {
+        mounted.push(contribution);
+        return () => {};
+      },
       edtStatus: {
         read: async () => {
           throw new Error('read не должен вызываться при загрузке модуля');
@@ -112,18 +125,29 @@ function loadClient() {
     if (module === undefined) throw new Error(`неизвестный внешний модуль: ${name}`);
     return module;
   });
-  return { exports, registered, effects, ctx, appended };
+  return { exports, registered, effects, ctx, appended, mounted };
 }
 
 try {
-  const { exports, registered, effects, ctx, appended } = loadClient();
+  const { exports, registered, effects, ctx, appended, mounted } = loadClient();
   assert.equal(typeof exports.apply, 'function');
   ok('клиент экспортирует apply()');
 
   const inject = exports.inject ?? [];
   assert.ok(inject.includes('slots'), 'slots обязателен');
-  assert.ok(inject.includes('remote.edtStatus'), 'remote.edtStatus обязателен');
-  ok(`inject: ${inject.join(', ')}`);
+  // `remote.edtStatus` появляется только после монтирования контракта. Объявить
+  // его в inject и не смонтировать — значит никогда не получить apply().
+  if (inject.includes('remote.edtStatus')) {
+    assert.equal(
+      inject.includes('remote'),
+      true,
+      'inject содержит remote.edtStatus без remote: контракт не смонтировать',
+    );
+    assert.ok(mounted.length > 0, 'контракт не смонтирован: apply() не будет вызван');
+    ok(`inject: ${inject.join(', ')}`);
+  } else {
+    ok(`inject: ${inject.join(', ')}`);
+  }
 
   exports.apply(ctx);
   // Инъекции слотов выполняются их владельцами; здесь вызываем сразу, чтобы
