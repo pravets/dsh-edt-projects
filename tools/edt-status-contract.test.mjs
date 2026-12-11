@@ -10,6 +10,7 @@ import {
   createEdtStatusContract,
 } from '../packages/dsh-edt-projects/lib/edt-status-contract.mjs';
 import { EdtStatusService } from '../packages/dsh-edt-projects/lib/edt-status-service.mjs';
+import { bindTypertRemote } from '../packages/dsh-edt-projects/lib/typert-binding.mjs';
 
 /** Минимальный снимок, проходящий схему. */
 const snapshot = (overrides = {}) => ({
@@ -177,4 +178,25 @@ test('dispose отменяет все поколения', async () => {
   assert.equal(service.generations.size, 0);
   const done = await iterator.next();
   assert.equal(done.done, true);
+});
+
+test('сервис публикует typertRemote, который примет Gateway', () => {
+  const provider = Object.assign(async () => snapshot(), { changed: new Promise(() => {}) });
+  const service = new EdtStatusService(ctxStub(), { provider });
+
+  // Gateway.validateBinding читает это свойство и сверяет три поля. Без него
+  // вызов падает с «Service "edtStatus" has no visible typertRemote binding».
+  const binding = service.typertRemote;
+  assert.ok(binding !== undefined, 'сервис не публикует typertRemote');
+  assert.equal(binding.service, service, 'binding указывает не на этот сервис');
+  assert.equal(binding.serviceKey, 'edtStatus', 'serviceKey не совпадает с ключом сервиса');
+  assert.equal(binding.namespace, EDT_STATUS_NAMESPACE, 'namespace не совпадает с контрактом');
+  assert.equal(Object.isFrozen(binding), true, 'binding должен быть заморожен');
+});
+
+test('binding отклоняет имя, ломающее namespace', () => {
+  const provider = Object.assign(async () => snapshot(), { changed: new Promise(() => {}) });
+  const service = new EdtStatusService(ctxStub(), { provider });
+  assert.throws(() => bindTypertRemote(service, 'edt/status'), /must not contain/);
+  assert.throws(() => bindTypertRemote(service, ''), /non-empty string/);
 });

@@ -9,6 +9,7 @@
 // при ошибке в UI.
 
 import { Service } from '@deepseek-ai/cordis';
+import { bindTypertRemote } from './typert-binding.mjs';
 import { statusChanged } from './project-status-provider.mjs';
 
 /** Ключ сервиса в Cordis Context. */
@@ -26,12 +27,24 @@ export class EdtStatusService extends Service {
   /** Сервисы, которые нужны сервису до активации. */
   static inject = [];
 
+  /**
+   * Видимый binding для Gateway.
+   *
+   * Без него вызов падает с «Service "edtStatus" has no visible typertRemote
+   * binding»: Gateway ищет это свойство у самого сервиса и сверяет, что
+   * service/serviceKey/namespace указывают на него же.
+   */
+  typertRemote;
+
   constructor(ctx, options = {}) {
     super(ctx, EDT_STATUS_SERVICE_KEY);
     this.provider = options.provider;
     this.log = options.logger ?? ctx.logger;
     /** Активные поколения потока: их AbortController. */
     this.generations = new Set();
+    // namespace по умолчанию совпадает с ключом сервиса, поэтому клиент
+    // видит ровно `remote.edtStatus`.
+    this.typertRemote = bindTypertRemote(this, EDT_STATUS_SERVICE_KEY);
   }
 
   /**
