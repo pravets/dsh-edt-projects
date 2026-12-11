@@ -69,11 +69,12 @@ function EmptyNote({ title, hint }) {
  * @param props.target - выбранная цель.
  * @param props.workspaces - зарегистрированные Workspace.
  * @param props.sessions - сессии выбранного Workspace.
+ * @param props.compact - узкая правая колонка: без селекторов, следует за чатом.
  * @param props.onRefresh - перечитать.
  * @param props.onSelectTarget - сменить проект.
  */
 export function EdtStatusPage(props) {
-  const { t, status, error, loading, target, workspaces, sessions, onRefresh, onSelectTarget } = props;
+  const { t, status, error, loading, target, workspaces, sessions, compact = false, onRefresh, onSelectTarget } = props;
   const localeTag = t('panel') === '1С' ? 'ru' : 'en';
   const activation = status?.activation;
   const route = status?.route;
@@ -136,44 +137,50 @@ export function EdtStatusPage(props) {
     h(
       'div',
       { className: 'edt-picker' },
-      h(
-        'label',
-        { className: 'edt-picker__field' },
-        h('span', { className: 'edt-picker__label' }, t('workspaceLabel')),
-        workspaces.length === 0
-          ? h('span', { className: 'edt-picker__empty' }, t('noWorkspace'))
-          : h(
-              'select',
-              {
-                className: 'edt-select',
-                value: workspaceSelection,
-                onChange: onWorkspaceChange,
-                'aria-label': t('workspaceLabel'),
-              },
-              h('option', { value: '' }, t('selectWorkspace')),
-              workspaces.map((item) =>
-                h('option', { key: item.id, value: item.id }, item.title ?? item.path ?? item.id),
-              ),
+      // В правой колонке панель следует за чатом: селекторы занимали бы место и
+      // позволяли уйти от сессии, которой принадлежит вкладка.
+      compact
+        ? h('p', { className: 'edt-page__follow' }, t('followSession'))
+        : [
+            h(
+              'label',
+              { className: 'edt-picker__field', key: 'workspace' },
+              h('span', { className: 'edt-picker__label' }, t('workspaceLabel')),
+              workspaces.length === 0
+                ? h('span', { className: 'edt-picker__empty' }, t('noWorkspace'))
+                : h(
+                    'select',
+                    {
+                      className: 'edt-select',
+                      value: workspaceSelection,
+                      onChange: onWorkspaceChange,
+                      'aria-label': t('workspaceLabel'),
+                    },
+                    h('option', { value: '' }, t('selectWorkspace')),
+                    workspaces.map((item) =>
+                      h('option', { key: item.id, value: item.id }, item.title ?? item.path ?? item.id),
+                    ),
+                  ),
             ),
-      ),
-      h(
-        'label',
-        { className: 'edt-picker__field' },
-        h('span', { className: 'edt-picker__label' }, t('sessionLabel')),
-        sessions.length === 0
-          ? h('span', { className: 'edt-picker__empty' }, t('noSession'))
-          : h(
-              'select',
-              {
-                className: 'edt-select',
-                value: sessionSelection,
-                onChange: onSessionChange,
-                'aria-label': t('sessionLabel'),
-              },
-              h('option', { value: '' }, t('selectSession')),
-              sessions.map((item) => h('option', { key: item.id, value: item.id }, item.title)),
+            h(
+              'label',
+              { className: 'edt-picker__field', key: 'session' },
+              h('span', { className: 'edt-picker__label' }, t('sessionLabel')),
+              sessions.length === 0
+                ? h('span', { className: 'edt-picker__empty' }, t('noSession'))
+                : h(
+                    'select',
+                    {
+                      className: 'edt-select',
+                      value: sessionSelection,
+                      onChange: onSessionChange,
+                      'aria-label': t('sessionLabel'),
+                    },
+                    h('option', { value: '' }, t('selectSession')),
+                    sessions.map((item) => h('option', { key: item.id, value: item.id }, item.title)),
+                  ),
             ),
-      ),
+          ],
     ),
 
     // Загрузка — отдельный статус, чтобы не путать её с пустым состоянием.

@@ -49,6 +49,10 @@ function loadClient() {
   const effects = [];
   /** Контракты, реально переданные в ctx.remote.$mount(). */
   const mounted = [];
+  /** Типы вкладок правой колонки. */
+  const tabTypes = [];
+  /** Вкладки, открытые кнопкой входа. */
+  const openedTabs = [];
   /** Колбэк инъекции слота: возвращает функцию-регистратор. */
   const ctx = {
     locale: {
@@ -74,6 +78,25 @@ function loadClient() {
       effects.push(fn);
       return () => {};
     },
+    // Правая колонка: панель регистрирует тип вкладки и открывает её по kind.
+    sidebarRightTabs: {
+      register: (definition) => {
+        tabTypes.push(definition);
+        return () => {};
+      },
+    },
+    sidebarRight: {
+      mounted: {
+        getSnapshot: () => undefined,
+        subscribe: () => () => {},
+      },
+      openTab: (kind) => {
+        openedTabs.push(kind);
+      },
+    },
+    sessions: {},
+    workspaces: {},
+    layout: {},
     // Всё, что меняет окружение, панель не должна даже трогать.
     remote: {
       // Монтирование контракта: без него remote.edtStatus не появится, и
@@ -125,11 +148,11 @@ function loadClient() {
     if (module === undefined) throw new Error(`неизвестный внешний модуль: ${name}`);
     return module;
   });
-  return { exports, registered, effects, ctx, appended, mounted };
+  return { exports, registered, effects, ctx, appended, mounted, tabTypes, openedTabs };
 }
 
 try {
-  const { exports, registered, effects, ctx, appended, mounted } = loadClient();
+  const { exports, registered, effects, ctx, appended, mounted, tabTypes } = loadClient();
   assert.equal(typeof exports.apply, 'function');
   ok('клиент экспортирует apply()');
 
@@ -149,7 +172,9 @@ try {
     ok(`inject: ${inject.join(', ')}`);
   }
 
-  exports.apply(ctx);
+  // apply() асинхронный: он дожидается $mount контракта, иначе страница
+  // отрендерится раньше появления remote.edtStatus.
+  await exports.apply(ctx);
   // Инъекции слотов выполняются их владельцами; здесь вызываем сразу, чтобы
   // проверить, что зарегистрировано.
   for (const entry of registered) entry.callback?.();
@@ -163,13 +188,14 @@ try {
 
   const slotted = registered.filter((item) => item.options !== undefined).map((item) => item.options);
   const panellist = slotted.find((options) => options.name === 'sidebar.panellist');
-  const main = slotted.find((options) => options.name === 'main');
+  const tabBody = slotted.find((options) => options.name === 'sidebar.right.pane.tab');
   assert.ok(panellist, 'нет регистрации sidebar.panellist');
-  assert.ok(main, 'нет регистрации main');
-  assert.equal(panellist.id, main.key, 'id панели и ключ main должны совпадать');
-  assert.equal(panellist.id, 'edt-status');
+  assert.ok(tabBody, 'нет регистрации sidebar.right.pane.tab');
+  // Панель живёт в правой колонке, привязанной к чату, а не занимает main.
+  assert.equal(slotted.some((options) => options.name === 'main'), false, 'панель не должна занимать main');
+  assert.equal(tabBody.key, 'dsh-edt-projects');
   assert.ok(typeof panellist.label === 'function', 'у панели нет метки');
-  ok(`слоты: sidebar.panellist + main, id=${panellist.id}`);
+  ok(`слоты: sidebar.panellist + sidebar.right.pane.tab, id=${tabBody.key}`);
 
   // Стиль устанавливается один раз и не падает без DOM.
   const effectsText = effects.map((fn) => fn.toString()).join('\n');

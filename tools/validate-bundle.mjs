@@ -147,10 +147,13 @@ if (manifest) {
     else pass(`${clientPath}: модуль загрузчика`);
     if (!/require\("react"\)/.test(source)) fail(`${clientPath}: react не берётся из таблицы загрузчика`);
     if (/react-dom\/client|react\.production/.test(source)) fail(`${clientPath}: попала вторая копия React`);
-    for (const pattern of [/sidebar\.panellist/, /name:\s*["'`]main["'`]/]) {
+    // Панель живёт в правой колонке как вкладка, привязанная к чату, плюс
+    // кнопка входа в левой навигации. main она не занимает.
+    for (const pattern of [/sidebar\.panellist/, /sidebar\.right\.pane\.tab/, /sidebarRightTabs/]) {
       if (!pattern.test(source)) fail(`${clientPath}: нет регистрации слота по ${pattern}`);
     }
-    if (!/PANEL_ID/.test(source)) fail(`${clientPath}: нет общего id панели для sidebar и main`);
+    if (/name: "main"/.test(source)) fail(`${clientPath}: панель не должна занимать main`);
+    if (!/PANEL_ID/.test(source)) fail(`${clientPath}: нет общего id панели`);
     else if (!/exports\.apply/.test(source)) fail(`${clientPath}: нет apply()`);
   }
 

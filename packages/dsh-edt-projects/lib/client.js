@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
-    var __css = "/* Панель состояния 1С: только токены темы DSH, без собственной палитры. */\n\n.edt-page {\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  padding: 16px 20px 32px;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-sm-13, 13px/1.5 system-ui, sans-serif);\n}\n\n.edt-page__header {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 12px;\n  align-items: start;\n  justify-content: space-between;\n}\n\n.edt-page__title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n}\n\n.edt-page__intro,\n.edt-page__footnote {\n  margin: 4px 0 0;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-page__footnote {\n  border-top: 1px solid var(--dsw-alias-border-l2);\n  padding-top: 10px;\n}\n\n.edt-page__actions {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n\n.edt-page__updated {\n  color: var(--dsw-alias-label-tertiary);\n  font-variant-numeric: tabular-nums;\n}\n\n.edt-button {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n  padding: 4px 10px;\n  font: inherit;\n}\n\n.edt-button:hover {\n  background: var(--dsw-alias-interactive-bg-hover);\n}\n\n.edt-button:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-button:disabled {\n  cursor: default;\n  opacity: 0.55;\n}\n\n.edt-picker {\n  display: grid;\n  gap: 10px;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n}\n\n.edt-picker__field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.edt-picker__label {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-picker__empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-select {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-1);\n  color: var(--dsw-alias-label-primary);\n  padding: 5px 8px;\n  font: inherit;\n  min-width: 0;\n}\n\n.edt-select:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-section {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 12px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  background: var(--dsw-alias-bg-layer-1);\n}\n\n.edt-section__title {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary);\n}\n\n.edt-grid {\n  display: grid;\n  gap: 6px 18px;\n  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));\n}\n\n.edt-field {\n  display: flex;\n  gap: 8px;\n  align-items: baseline;\n  min-width: 0;\n}\n\n.edt-field__label {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n}\n\n.edt-field__value {\n  color: var(--dsw-alias-label-primary);\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.edt-field__value--mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n  font-size: 0.95em;\n}\n\n.edt-field__value--empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-badges {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n.edt-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 999px;\n  padding: 2px 9px;\n  background: var(--dsw-alias-bg-layer-2);\n  white-space: nowrap;\n}\n\n.edt-badge__mark {\n  font-size: 0.8em;\n  line-height: 1;\n}\n\n.edt-badge--success .edt-badge__mark {\n  color: var(--dsw-alias-state-success-primary);\n}\n\n.edt-badge--warn .edt-badge__mark {\n  color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-badge--error .edt-badge__mark {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-badge--idle .edt-badge__mark {\n  color: var(--dsw-alias-state-idle-primary);\n}\n\n.edt-note {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 10px 12px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-note--error {\n  border-color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-note--warn {\n  border-color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-note__title {\n  margin: 0;\n  color: var(--dsw-alias-label-primary);\n  font-weight: 600;\n}\n\n.edt-note__hint {\n  margin: 4px 0 0;\n}\n\n.edt-details summary {\n  cursor: pointer;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-details[open] summary {\n  margin-bottom: 8px;\n}\n\n.edt-list {\n  margin: 0;\n  padding-left: 18px;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-list__item--error {\n  color: var(--dsw-alias-label-error);\n}\n\n.edt-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.95em;\n}\n\n.edt-table th,\n.edt-table td {\n  text-align: left;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--dsw-alias-border-l2);\n  vertical-align: top;\n}\n\n.edt-table thead th {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 500;\n}\n\n.edt-table__name {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__muted {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-table__mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__error {\n  display: block;\n  color: var(--dsw-alias-label-error);\n  margin-top: 2px;\n  overflow-wrap: anywhere;\n}\n\n@container (max-width: 520px) {\n  .edt-page {\n    padding: 12px 12px 24px;\n  }\n\n  .edt-grid {\n    grid-template-columns: 1fr;\n  }\n\n  .edt-table {\n    display: block;\n    overflow-x: auto;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .edt-page * {\n    transition: none !important;\n  }\n}\n";
+    var __css = "/* Панель состояния 1С: только токены темы DSH, без собственной палитры. */\n\n.edt-page {\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  padding: 16px 20px 32px;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-sm-13, 13px/1.5 system-ui, sans-serif);\n}\n\n.edt-page__header {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 12px;\n  align-items: start;\n  justify-content: space-between;\n}\n\n.edt-page__title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n}\n\n.edt-page__intro,\n.edt-page__footnote {\n  margin: 4px 0 0;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-page__footnote {\n  border-top: 1px solid var(--dsw-alias-border-l2);\n  padding-top: 10px;\n}\n\n.edt-page__actions {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n\n.edt-page__updated {\n  color: var(--dsw-alias-label-tertiary);\n  font-variant-numeric: tabular-nums;\n}\n\n.edt-button {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n  padding: 4px 10px;\n  font: inherit;\n}\n\n.edt-button:hover {\n  background: var(--dsw-alias-interactive-bg-hover);\n}\n\n.edt-button:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-button:disabled {\n  cursor: default;\n  opacity: 0.55;\n}\n\n.edt-picker {\n  display: grid;\n  gap: 10px;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n}\n\n/* Правая колонка: панель следует за чатом, селекторы не нужны. */\n.edt-page__follow {\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-page__follow::before {\n  content: '·';\n  margin-inline-end: 6px;\n  opacity: 0.5;\n}\n\n/* Кнопка входа в левой навигации: иконка в строку списка. */\n.edt-launch {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  padding: 0;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n}\n\n.edt-launch:hover:not(:disabled) {\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);\n}\n\n.edt-launch:disabled {\n  opacity: 0.4;\n  cursor: default;\n}\n\n.edt-launch:focus-visible {\n  outline: 2px solid var(--dsw-alias-border-focus);\n  outline-offset: 2px;\n}\n\n.edt-picker__field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.edt-picker__label {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-picker__empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-select {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-1);\n  color: var(--dsw-alias-label-primary);\n  padding: 5px 8px;\n  font: inherit;\n  min-width: 0;\n}\n\n.edt-select:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-section {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 12px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  background: var(--dsw-alias-bg-layer-1);\n}\n\n.edt-section__title {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary);\n}\n\n.edt-grid {\n  display: grid;\n  gap: 6px 18px;\n  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));\n}\n\n.edt-field {\n  display: flex;\n  gap: 8px;\n  align-items: baseline;\n  min-width: 0;\n}\n\n.edt-field__label {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n}\n\n.edt-field__value {\n  color: var(--dsw-alias-label-primary);\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.edt-field__value--mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n  font-size: 0.95em;\n}\n\n.edt-field__value--empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-badges {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n.edt-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 999px;\n  padding: 2px 9px;\n  background: var(--dsw-alias-bg-layer-2);\n  white-space: nowrap;\n}\n\n.edt-badge__mark {\n  font-size: 0.8em;\n  line-height: 1;\n}\n\n.edt-badge--success .edt-badge__mark {\n  color: var(--dsw-alias-state-success-primary);\n}\n\n.edt-badge--warn .edt-badge__mark {\n  color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-badge--error .edt-badge__mark {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-badge--idle .edt-badge__mark {\n  color: var(--dsw-alias-state-idle-primary);\n}\n\n.edt-note {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 10px 12px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-note--error {\n  border-color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-note--warn {\n  border-color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-note__title {\n  margin: 0;\n  color: var(--dsw-alias-label-primary);\n  font-weight: 600;\n}\n\n.edt-note__hint {\n  margin: 4px 0 0;\n}\n\n.edt-details summary {\n  cursor: pointer;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-details[open] summary {\n  margin-bottom: 8px;\n}\n\n.edt-list {\n  margin: 0;\n  padding-left: 18px;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-list__item--error {\n  color: var(--dsw-alias-label-error);\n}\n\n.edt-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.95em;\n}\n\n.edt-table th,\n.edt-table td {\n  text-align: left;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--dsw-alias-border-l2);\n  vertical-align: top;\n}\n\n.edt-table thead th {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 500;\n}\n\n.edt-table__name {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__muted {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-table__mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__error {\n  display: block;\n  color: var(--dsw-alias-label-error);\n  margin-top: 2px;\n  overflow-wrap: anywhere;\n}\n\n@container (max-width: 520px) {\n  .edt-page {\n    padding: 12px 12px 24px;\n  }\n\n  .edt-grid {\n    grid-template-columns: 1fr;\n  }\n\n  .edt-table {\n    display: block;\n    overflow-x: auto;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .edt-page * {\n    transition: none !important;\n  }\n}\n";
     var __styleId = "dsh-edt-projects-panel";
     function __installPanelStyle() {
       if (typeof document === "undefined") return;
@@ -737,11 +737,12 @@ window.__ModuleLoader__.load({
     * @param props.target - выбранная цель.
     * @param props.workspaces - зарегистрированные Workspace.
     * @param props.sessions - сессии выбранного Workspace.
+    * @param props.compact - узкая правая колонка: без селекторов, следует за чатом.
     * @param props.onRefresh - перечитать.
     * @param props.onSelectTarget - сменить проект.
     */
     function EdtStatusPage(props) {
-    	const { t, status, error, loading, target, workspaces, sessions, onRefresh, onSelectTarget } = props;
+    	const { t, status, error, loading, target, workspaces, sessions, compact = false, onRefresh, onSelectTarget } = props;
     	const localeTag = t("panel") === "1С" ? "ru" : "en";
     	const activation = status?.activation;
     	const route = status?.route;
@@ -773,7 +774,10 @@ window.__ModuleLoader__.load({
     		onClick: onRefresh,
     		disabled: loading || target === void 0 || target.sessionId === "",
     		"aria-busy": loading ? "true" : void 0
-    	}, loading ? t("refreshing") : t("refresh")))), h$2("div", { className: "edt-picker" }, h$2("label", { className: "edt-picker__field" }, h$2("span", { className: "edt-picker__label" }, t("workspaceLabel")), workspaces.length === 0 ? h$2("span", { className: "edt-picker__empty" }, t("noWorkspace")) : h$2("select", {
+    	}, loading ? t("refreshing") : t("refresh")))), h$2("div", { className: "edt-picker" }, compact ? h$2("p", { className: "edt-page__follow" }, t("followSession")) : [h$2("label", {
+    		className: "edt-picker__field",
+    		key: "workspace"
+    	}, h$2("span", { className: "edt-picker__label" }, t("workspaceLabel")), workspaces.length === 0 ? h$2("span", { className: "edt-picker__empty" }, t("noWorkspace")) : h$2("select", {
     		className: "edt-select",
     		value: workspaceSelection,
     		onChange: onWorkspaceChange,
@@ -781,7 +785,10 @@ window.__ModuleLoader__.load({
     	}, h$2("option", { value: "" }, t("selectWorkspace")), workspaces.map((item) => h$2("option", {
     		key: item.id,
     		value: item.id
-    	}, item.title ?? item.path ?? item.id)))), h$2("label", { className: "edt-picker__field" }, h$2("span", { className: "edt-picker__label" }, t("sessionLabel")), sessions.length === 0 ? h$2("span", { className: "edt-picker__empty" }, t("noSession")) : h$2("select", {
+    	}, item.title ?? item.path ?? item.id)))), h$2("label", {
+    		className: "edt-picker__field",
+    		key: "session"
+    	}, h$2("span", { className: "edt-picker__label" }, t("sessionLabel")), sessions.length === 0 ? h$2("span", { className: "edt-picker__empty" }, t("noSession")) : h$2("select", {
     		className: "edt-select",
     		value: sessionSelection,
     		onChange: onSessionChange,
@@ -789,7 +796,7 @@ window.__ModuleLoader__.load({
     	}, h$2("option", { value: "" }, t("selectSession")), sessions.map((item) => h$2("option", {
     		key: item.id,
     		value: item.id
-    	}, item.title))))), loading && status === void 0 ? h$2("div", {
+    	}, item.title))))]), loading && status === void 0 ? h$2("div", {
     		className: "edt-note",
     		role: "status",
     		"aria-busy": "true"
@@ -948,6 +955,8 @@ window.__ModuleLoader__.load({
     	noWorktreeHint: "An EDT workspace is started only for a linked git worktree.",
     	noAgent: "The Session has no live agent",
     	noAgentHint: "Connection state and tool counts are unknown until the Session runs.",
+    	openPanel: "Open the 1C status panel",
+    	followSession: "Panel follows the current chat",
     	sectionProject: "Project",
     	sectionRoute: "Route",
     	sectionEdt: "EDT workspace",
@@ -1036,6 +1045,8 @@ window.__ModuleLoader__.load({
     	noWorktreeHint: "EDT-workspace поднимается только для linked git worktree.",
     	noAgent: "У сессии нет живого агента",
     	noAgentHint: "Состояние соединения и число инструментов неизвестны, пока сессия не запущена.",
+    	openPanel: "Открыть панель состояния 1С",
+    	followSession: "Панель следует за текущим чатом",
     	sectionProject: "Проект",
     	sectionRoute: "Маршрут",
     	sectionEdt: "EDT-workspace",
@@ -1175,88 +1186,160 @@ window.__ModuleLoader__.load({
     const h = react.default.createElement;
     /** Namespace панели в локали DSH. */
     const NS = "edtStatus";
-    /** Идентификатор панели: одинаковый в sidebar.panellist и main. */
-    const PANEL_ID = "edt-status";
+    /** Kind вкладки правой колонки: имя, которым её открывает пользователь. */
+    const PANEL_KIND = "edt-status";
+    /**
+    * Идентичность реализации: ключ, под которым регистрируются тип, тело и
+    * заголовок. Пакет — естественное значение, как у официальных типов.
+    */
+    const PANEL_ID = "dsh-edt-projects";
     /**
     * Сервисы, без которых панель не работает.
     *
-    * `remote` нужен для $mount: namespace `remote.edtStatus` появляется только
-    * после монтирования собственного контракта, поэтому объявлять его в inject
-    * без монтирования нельзя — Cordis тогда просто не вызовет apply().
+    * `remote` — для $mount контракта; `sidebarRight`/`sidebarRightTabs` — чтобы
+    * занять правую колонку; `sessions`/`workspaces` — чтобы найти текущий чат,
+    * когда пользователь открывает панель кнопкой, а не через чат.
     */
     const inject = [
     	"slots",
     	"locale",
-    	"remote"
+    	"remote",
+    	"sidebarRight",
+    	"sidebarRightTabs",
+    	"sessions",
+    	"workspaces",
+    	"layout"
     ];
     /**
-    * Регистрирует панель и её страницу.
+    * Регистрирует тип вкладки, её тело и пункт в навигации.
     * @param ctx - браузерный Cordis Context.
     */
     async function apply(ctx) {
     	globalThis.__dshEdtPanelStyle?.();
-    	ctx.effect(() => ctx.remote.$mount(TYPERT_REMOTE), "edt-status: mount contract");
+    	const disposeMount = await ctx.remote.$mount(TYPERT_REMOTE);
+    	ctx.effect(() => disposeMount, "edt-status: mount contract");
     	ctx.effect(() => ctx.locale.register(NS, {
     		en,
     		ru
     	}), "edt-status: dictionaries");
-    	ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-    		name: "sidebar.panellist",
+    	const t = () => ctx.locale.bind(NS);
+    	ctx.effect(() => ctx.sidebarRightTabs.register({
     		id: PANEL_ID,
-    		order: 40,
-    		label: () => ctx.locale.bind(NS)("panel"),
-    		locale: NS
-    	}, EdtStatusIcon));
-    	ctx.slots.inject("main", () => ctx.slots.register({
-    		name: "main",
+    		kind: PANEL_KIND,
+    		priority: "extension",
+    		title: () => t()("panel"),
+    		guide: [{
+    			id: "open",
+    			order: 60,
+    			title: () => t()("panel"),
+    			description: () => t()("intro"),
+    			icon: EdtStatusIcon
+    		}]
+    	}), "edt-status: tab type");
+    	ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
+    		name: "sidebar.right.pane.tab",
     		key: PANEL_ID,
     		locale: NS,
     		inject: () => ({ remote: ctx.remote })
     	}, EdtStatusPanel));
+    	ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
+    		name: "sidebar.panellist",
+    		id: "edt-status",
+    		order: 40,
+    		label: () => t()("panel"),
+    		locale: NS
+    	}, function EdtStatusLauncher() {
+    		return h(EdtStatusLauncherButton, {
+    			ctx,
+    			t: t()
+    		});
+    	}));
     }
     /**
-    * Страница панели.
+    * Кнопка входа: открывает вкладку панели для чата на экране.
     *
-    * `usePanelInfo`, `useSessions`, `useWorkspaces` — root standard hooks: это
-    * контрактный способ читать навигацию без импорта чужих UI-пакетов.
+    * Использует только публичный сервис `ctx.sidebarRight.openTab`; если сессии
+    * на экране нет, кнопка неактивна с объяснением, а не открывает пустую панель.
+    */
+    function EdtStatusLauncherButton({ ctx, t }) {
+    	const mounted = useMountedSession(ctx);
+    	const disabled = mounted === void 0;
+    	return h("button", {
+    		type: "button",
+    		className: "edt-launch",
+    		disabled,
+    		title: disabled ? t("noAgentHint") : t("openPanel"),
+    		onClick: () => {
+    			if (mounted === void 0) return;
+    			ctx.sidebarRight.openTab(PANEL_KIND);
+    		}
+    	}, h(EdtStatusIcon, { size: 16 }));
+    }
+    /**
+    * Сессия на экране: `ctx.sidebarRight.mounted` меняется до рендера, поэтому
+    * значение читается синхронно и подписка только перерисовывает кнопку.
+    */
+    function useMountedSession(ctx) {
+    	const read = () => ctx.sidebarRight.mounted.getSnapshot();
+    	const [sessionId, setSessionId] = react.default.useState(read);
+    	react.default.useEffect(() => ctx.sidebarRight.mounted.subscribe(() => setSessionId(read())), [ctx]);
+    	return sessionId;
+    }
+    /**
+    * Тело вкладки.
+    *
+    * `sessionId` приходит от слота и уже привязан к чату: пользователь не
+    * выбирает сессию вручную, переключение чата перерисовывает панель.
     */
     function EdtStatusPanel(props) {
-    	const { t: translate, usePanelInfo, useSessions, useWorkspaces, remote } = props;
-    	const activePanelId = usePanelInfo((info) => info.activePanelId);
+    	const { t: translate, sessionId, remote, useSessions, useWorkspaces } = props;
     	const translator = createTranslator(translate ?? ((key) => key));
     	const sessions = useSessions((state) => state);
     	const workspaces = useWorkspaces((state) => state);
-    	const initialTarget = react.default.useMemo(() => currentTarget(sessions, workspaces), [sessions, workspaces]);
-    	const { target, status, error, loading, refresh, selectTarget } = useProjectStatus({
+    	const state = useProjectStatus({
     		remote,
-    		active: activePanelId === PANEL_ID,
-    		initialTarget
+    		active: true,
+    		initialTarget: react.default.useMemo(() => {
+    			const inCurrent = currentTarget(sessions, workspaces);
+    			if (inCurrent?.sessionId === sessionId) return inCurrent;
+    			const workspace = workspaces.items.find((item) => item.sessionIds.includes(sessionId));
+    			return workspace === void 0 ? void 0 : {
+    				workspaceId: workspace.workspaceId,
+    				sessionId
+    			};
+    		}, [
+    			sessions,
+    			workspaces,
+    			sessionId
+    		])
     	});
     	const workspaceOptions = react.default.useMemo(() => workspaces.items.map((item) => ({
     		id: item.workspaceId,
     		title: item.title,
     		path: item.path
     	})), [workspaces]);
-    	const sessionOptions = react.default.useMemo(() => sessionOptionsOf(sessions, workspaces, target?.workspaceId), [
+    	const sessionOptions = react.default.useMemo(() => sessionOptionsOf(sessions, workspaces, state.target?.workspaceId), [
     		sessions,
     		workspaces,
-    		target?.workspaceId
+    		state.target?.workspaceId
     	]);
     	return h(EdtStatusPage, {
     		t: translator,
-    		status,
-    		error,
-    		loading,
-    		target,
+    		compact: true,
+    		status: state.status,
+    		error: state.error,
+    		loading: state.loading,
+    		target: state.target,
     		workspaces: workspaceOptions,
     		sessions: sessionOptions.items,
     		sessionsPhase: sessionOptions.phase,
-    		onRefresh: refresh,
-    		onSelectTarget: selectTarget
+    		onRefresh: state.refresh,
+    		onSelectTarget: state.selectTarget
     	});
     }
     exports.NS = NS;
     exports.PANEL_ID = PANEL_ID;
+    exports.PANEL_KIND = PANEL_KIND;
     exports.apply = apply;
     exports.inject = inject;
 

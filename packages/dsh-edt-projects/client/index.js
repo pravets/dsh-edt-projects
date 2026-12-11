@@ -1,9 +1,11 @@
-// Панель состояния 1С: launcher в боковой навигации и страница в main.
+// Панель состояния 1С в правой колонке DSH, привязанная к текущему чату.
 //
-// Регистрация только через слоты DSH; runtime-импортов Harness Client-пакетов
-// нет, кроме `react` из таблицы загрузчика. Данные приходят из своего
-// Remote-контракта, состояние навигации — из root-хуков слотов (`sessions`,
-// `workspaces`, `panelInfo`), поэтому чужие UI-пакеты не импортируются.
+// Почему правая колонка, а не раздел навигации: состояние проекта относится к
+// сессии, поэтому панель должна открываться рядом с разговором и переключаться
+// вместе с ним. Механизм — официальный: тип вкладки регистрируется в
+// `sidebarRightTabs`, тело — в keyed-слоте `sidebar.right.pane.tab` с
+// `scope: 'session'`. Сессию тело получает как `sessionId` в props, поэтому
+// привязка к чату не требует ни собственного селектора, ни чтения навигации.
 //
 // Панель read-only: здесь нет ни одного вызова, меняющего окружение.
 
@@ -20,79 +22,165 @@ const h = React.createElement;
 /** Namespace панели в локали DSH. */
 export const NS = 'edtStatus';
 
-/** Идентификатор панели: одинаковый в sidebar.panellist и main. */
-export const PANEL_ID = 'edt-status';
+/** Kind вкладки правой колонки: имя, которым её открывает пользователь. */
+export const PANEL_KIND = 'edt-status';
+
+/**
+ * Идентичность реализации: ключ, под которым регистрируются тип, тело и
+ * заголовок. Пакет — естественное значение, как у официальных типов.
+ */
+export const PANEL_ID = 'dsh-edt-projects';
 
 /**
  * Сервисы, без которых панель не работает.
  *
- * `remote` нужен для $mount: namespace `remote.edtStatus` появляется только
- * после монтирования собственного контракта, поэтому объявлять его в inject
- * без монтирования нельзя — Cordis тогда просто не вызовет apply().
+ * `remote` — для $mount контракта; `sidebarRight`/`sidebarRightTabs` — чтобы
+ * занять правую колонку; `sessions`/`workspaces` — чтобы найти текущий чат,
+ * когда пользователь открывает панель кнопкой, а не через чат.
  */
-export const inject = ['slots', 'locale', 'remote'];
+export const inject = [
+  'slots',
+  'locale',
+  'remote',
+  'sidebarRight',
+  'sidebarRightTabs',
+  'sessions',
+  'workspaces',
+  'layout',
+];
 
 /**
- * Регистрирует панель и её страницу.
+ * Регистрирует тип вкладки, её тело и пункт в навигации.
  * @param ctx - браузерный Cordis Context.
  */
 export async function apply(ctx) {
   // Стиль собирается в lib/client.js и устанавливается один раз на странице.
   globalThis.__dshEdtPanelStyle?.();
 
-  // Контракт монтируется первым: без него remote.edtStatus не существует.
-  ctx.effect(() => ctx.remote.$mount(TYPERT_REMOTE), 'edt-status: mount contract');
+  // Контракт монтируется ПЕРВЫМ и дожидается готовности. Раньше здесь был
+  // ctx.effect(() => $mount(...)) без await: слот успевал отрендериться до
+  // появления remote.edtStatus, и страница падала с «cannot get property
+  // remote.edtStatus without inject».
+  const disposeMount = await ctx.remote.$mount(TYPERT_REMOTE);
+  ctx.effect(() => disposeMount, 'edt-status: mount contract');
 
   ctx.effect(() => ctx.locale.register(NS, { en, ru }), 'edt-status: dictionaries');
 
-  ctx.slots.inject('sidebar.panellist', () =>
-    ctx.slots.register(
-      {
-        name: 'sidebar.panellist',
+  const t = () => ctx.locale.bind(NS);
+
+  // Тип вкладки: страница, открываемая по kind, без адресных globs.
+  ctx.effect(
+    () =>
+      ctx.sidebarRightTabs.register({
         id: PANEL_ID,
-        order: 40,
-        label: () => ctx.locale.bind(NS)('panel'),
-        locale: NS,
-      },
-      EdtStatusIcon,
-    ),
+        kind: PANEL_KIND,
+        priority: 'extension',
+        title: () => t()('panel'),
+        guide: [
+          {
+            id: 'open',
+            order: 60,
+            title: () => t()('panel'),
+            description: () => t()('intro'),
+            icon: EdtStatusIcon,
+          },
+        ],
+      }),
+    'edt-status: tab type',
   );
 
-  ctx.slots.inject('main', () =>
+  // Тело вкладки: scope session, поэтому sessionId приходит в props и панель
+  // всегда показывает тот чат, чью вкладку рисует.
+  ctx.slots.inject('sidebar.right.pane.tab', () =>
     ctx.slots.register(
       {
-        name: 'main',
+        name: 'sidebar.right.pane.tab',
         key: PANEL_ID,
         locale: NS,
-        // Namespace Remote приходит замыканием: странице не нужен ни Context,
-        // ни чужие сервисы. Слот рендерится после монтирования контракта,
-        // потому что apply() не завершится раньше.
         inject: () => ({ remote: ctx.remote }),
       },
       EdtStatusPanel,
     ),
   );
+
+  // Закреплённый пункт в левой навигации остаётся удобной кнопкой входа: он
+  // открывает ту же вкладку для текущей сессии. Он не занимает main.
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      {
+        name: 'sidebar.panellist',
+        id: 'edt-status',
+        order: 40,
+        label: () => t()('panel'),
+        locale: NS,
+      },
+      function EdtStatusLauncher() {
+        return h(EdtStatusLauncherButton, { ctx, t: t() });
+      },
+    ),
+  );
 }
 
 /**
- * Страница панели.
+ * Кнопка входа: открывает вкладку панели для чата на экране.
  *
- * `usePanelInfo`, `useSessions`, `useWorkspaces` — root standard hooks: это
- * контрактный способ читать навигацию без импорта чужих UI-пакетов.
+ * Использует только публичный сервис `ctx.sidebarRight.openTab`; если сессии
+ * на экране нет, кнопка неактивна с объяснением, а не открывает пустую панель.
+ */
+function EdtStatusLauncherButton({ ctx, t }) {
+  const mounted = useMountedSession(ctx);
+  const disabled = mounted === undefined;
+  return h(
+    'button',
+    {
+      type: 'button',
+      className: 'edt-launch',
+      disabled,
+      title: disabled ? t('noAgentHint') : t('openPanel'),
+      onClick: () => {
+        if (mounted === undefined) return;
+        ctx.sidebarRight.openTab(PANEL_KIND);
+      },
+    },
+    h(EdtStatusIcon, { size: 16 }),
+  );
+}
+
+/**
+ * Сессия на экране: `ctx.sidebarRight.mounted` меняется до рендера, поэтому
+ * значение читается синхронно и подписка только перерисовывает кнопку.
+ */
+function useMountedSession(ctx) {
+  const read = () => ctx.sidebarRight.mounted.getSnapshot();
+  const [sessionId, setSessionId] = React.useState(read);
+  React.useEffect(() => ctx.sidebarRight.mounted.subscribe(() => setSessionId(read())), [ctx]);
+  return sessionId;
+}
+
+/**
+ * Тело вкладки.
+ *
+ * `sessionId` приходит от слота и уже привязан к чату: пользователь не
+ * выбирает сессию вручную, переключение чата перерисовывает панель.
  */
 function EdtStatusPanel(props) {
-  const { t: translate, usePanelInfo, useSessions, useWorkspaces, remote } = props;
-  const activePanelId = usePanelInfo((info) => info.activePanelId);
+  const { t: translate, sessionId, remote, useSessions, useWorkspaces } = props;
   const translator = createTranslator(translate ?? ((key) => key));
 
+  // Начальная цель — сессия этой вкладки, если её Workspace известен.
   const sessions = useSessions((state) => state);
   const workspaces = useWorkspaces((state) => state);
-  const initialTarget = React.useMemo(() => currentTarget(sessions, workspaces), [sessions, workspaces]);
+  const target = React.useMemo(() => {
+    const inCurrent = currentTarget(sessions, workspaces);
+    if (inCurrent?.sessionId === sessionId) return inCurrent;
+    const workspace = workspaces.items.find((item) => item.sessionIds.includes(sessionId));
+    return workspace === undefined ? undefined : { workspaceId: workspace.workspaceId, sessionId };
+  }, [sessions, workspaces, sessionId]);
 
-  const { target, status, error, loading, refresh, selectTarget } = useProjectStatus({
+  const state = useProjectStatus({
     remote,
-    active: activePanelId === PANEL_ID,
-    initialTarget,
+    active: true,
+    initialTarget: target,
   });
 
   const workspaceOptions = React.useMemo(
@@ -100,20 +188,21 @@ function EdtStatusPanel(props) {
     [workspaces],
   );
   const sessionOptions = React.useMemo(
-    () => sessionOptionsOf(sessions, workspaces, target?.workspaceId),
-    [sessions, workspaces, target?.workspaceId],
+    () => sessionOptionsOf(sessions, workspaces, state.target?.workspaceId),
+    [sessions, workspaces, state.target?.workspaceId],
   );
 
   return h(EdtStatusPage, {
     t: translator,
-    status,
-    error,
-    loading,
-    target,
+    compact: true,
+    status: state.status,
+    error: state.error,
+    loading: state.loading,
+    target: state.target,
     workspaces: workspaceOptions,
     sessions: sessionOptions.items,
     sessionsPhase: sessionOptions.phase,
-    onRefresh: refresh,
-    onSelectTarget: selectTarget,
+    onRefresh: state.refresh,
+    onSelectTarget: state.selectTarget,
   });
 }

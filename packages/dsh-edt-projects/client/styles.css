@@ -76,6 +76,48 @@
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
+/* Правая колонка: панель следует за чатом, селекторы не нужны. */
+.edt-page__follow {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.edt-page__follow::before {
+  content: '·';
+  margin-inline-end: 6px;
+  opacity: 0.5;
+}
+
+/* Кнопка входа в левой навигации: иконка в строку списка. */
+.edt-launch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.edt-launch:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.edt-launch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.edt-launch:focus-visible {
+  outline: 2px solid var(--dsw-alias-border-focus);
+  outline-offset: 2px;
+}
+
 .edt-picker__field {
   display: flex;
   flex-direction: column;
