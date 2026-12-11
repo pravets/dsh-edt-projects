@@ -53,6 +53,8 @@ function loadClient() {
   const tabTypes = [];
   /** Вкладки, открытые кнопкой входа. */
   const openedTabs = [];
+  /** Имена зависимостей каждого вложенного ctx.inject([...]). */
+  const nestedScopes = [];
   /** Колбэк инъекции слота: возвращает функцию-регистратор. */
   const ctx = {
     locale: {
@@ -77,6 +79,18 @@ function loadClient() {
     effect: (fn) => {
       effects.push(fn);
       return () => {};
+    },
+    // Вложенный scope после $mount: сюда регистрируется всё, что читает
+    // remote.edtStatus. Заглушка сразу отдаёт Context с тем же набором тестовых
+    // сервисов, чтобы проверить, что регистрация действительно произошла.
+    inject: (names, callback) => {
+      nestedScopes.push(names);
+      const inner = {
+        ...ctx,
+        inject: () => ({ dispose: async () => {}, then: (resolve) => Promise.resolve().then(resolve) }),
+      };
+      callback(inner);
+      return { dispose: async () => {}, then: (resolve) => Promise.resolve().then(() => resolve()) };
     },
     // Правая колонка: панель регистрирует тип вкладки и открывает её по kind.
     sidebarRightTabs: {
@@ -148,33 +162,40 @@ function loadClient() {
     if (module === undefined) throw new Error(`неизвестный внешний модуль: ${name}`);
     return module;
   });
-  return { exports, registered, effects, ctx, appended, mounted, tabTypes, openedTabs };
+  return { exports, registered, effects, ctx, appended, mounted, tabTypes, openedTabs, nestedScopes };
 }
 
 try {
-  const { exports, registered, effects, ctx, appended, mounted, tabTypes } = loadClient();
+  const { exports, registered, effects, ctx, appended, mounted, tabTypes, nestedScopes } = loadClient();
   assert.equal(typeof exports.apply, 'function');
   ok('клиент экспортирует apply()');
 
   const inject = exports.inject ?? [];
   assert.ok(inject.includes('slots'), 'slots обязателен');
-  // `remote.edtStatus` появляется только после монтирования контракта. Объявить
-  // его в inject и не смонтировать — значит никогда не получить apply().
-  if (inject.includes('remote.edtStatus')) {
-    assert.equal(
-      inject.includes('remote'),
-      true,
-      'inject содержит remote.edtStatus без remote: контракт не смонтировать',
-    );
-    assert.ok(mounted.length > 0, 'контракт не смонтирован: apply() не будет вызван');
-    ok(`inject: ${inject.join(', ')}`);
-  } else {
-    ok(`inject: ${inject.join(', ')}`);
-  }
+  assert.ok(inject.includes('remote'), 'remote нужен для $mount');
+  // remote.<ns> НЕЛЬЗЯ объявлять на верхнем уровне: namespace появляется только
+  // после $mount, поэтому зависимость никогда не удовлетворится, и apply() не
+  // вызовется. Ровно это и давало «cannot get property remote.edtStatus
+  // without inject». Официальный action-cards делает так же.
+  const foreignNamespaces = inject.filter((name) => name.startsWith('remote.'));
+  assert.equal(
+    foreignNamespaces.length,
+    0,
+    `inject верхнего уровня содержит ${foreignNamespaces.join(', ')}: namespace не существует до $mount`,
+  );
+  ok(`inject: ${inject.join(', ')}`);
 
   // apply() асинхронный: он дожидается $mount контракта, иначе страница
   // отрендерится раньше появления remote.edtStatus.
   await exports.apply(ctx);
+
+  // Вложенный scope обязан создаваться ПОСЛЕ монтирования контракта.
+  assert.ok(mounted.length > 0, 'контракт не смонтирован: apply() не будет вызван');
+  assert.ok(
+    nestedScopes.some((names) => names.includes('remote.edtStatus')),
+    'слоты не зарегистрированы в scope с remote.edtStatus',
+  );
+  ok(`вложенный scope: ${nestedScopes.map((names) => names.join('+')).join(', ')}`);
   // Инъекции слотов выполняются их владельцами; здесь вызываем сразу, чтобы
   // проверить, что зарегистрировано.
   for (const entry of registered) entry.callback?.();
@@ -225,15 +246,19 @@ try {
 
   // Никаких вызовов окружения при активации. Ищем вызовы, а не упоминания:
   // строка «Overridden by edt_workspace root» — это текст подсказки.
+  //
+  // `unmount()`/`mount()` со своим контрактом — это освобождение собственного
+  // Remote-подключения, а не запуск или остановка EDT: запрещаем только вызовы
+  // агентских инструментов и серверов.
   const forbiddenCalls = [
     /\.edt_pin\s*\(/,
     /\.edt_workspace\s*\(/,
     /\.edt_reload\s*\(/,
     /\bensureWorkspace\s*\(/,
     /\bmountServer\s*\(/,
-    /\bmount\s*\(\s*["']/,
-    /\bunmount\s*\(/,
-    /\breload\s*\(\s*["']/,
+    /\bunmountServer\s*\(/,
+    /\breloadServer\s*\(/,
+    /\.edt_servers\s*\(\s*\{?\s*(?:action|operation)/,
   ];
   for (const pattern of forbiddenCalls) {
     assert.equal(pattern.test(bundle), false, `клиент содержит вызов, меняющий окружение: ${pattern}`);

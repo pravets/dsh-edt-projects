@@ -34,9 +34,11 @@ export const PANEL_ID = 'dsh-edt-projects';
 /**
  * Сервисы, без которых панель не работает.
  *
- * `remote` — для $mount контракта; `sidebarRight`/`sidebarRightTabs` — чтобы
- * занять правую колонку; `sessions`/`workspaces` — чтобы найти текущий чат,
- * когда пользователь открывает панель кнопкой, а не через чат.
+ * ВАЖНО: здесь НЕЛЬЗЯ объявлять `remote.edtStatus`. Этот namespace появляется
+ * только после $mount, поэтому как зависимость на верхнем уровне он никогда
+ * не удовлетворится. Слоты регистрируются во вложенном `ctx.inject([
+ * 'remote.edtStatus'])`, который создаётся уже после монтирования — так же
+ * поступает официальный dsh-client-ui-action-cards.
  */
 export const inject = [
   'slots',
@@ -46,7 +48,6 @@ export const inject = [
   'sidebarRightTabs',
   'sessions',
   'workspaces',
-  'layout',
 ];
 
 /**
@@ -57,21 +58,44 @@ export async function apply(ctx) {
   // Стиль собирается в lib/client.js и устанавливается один раз на странице.
   globalThis.__dshEdtPanelStyle?.();
 
-  // Контракт монтируется ПЕРВЫМ и дожидается готовности. Раньше здесь был
-  // ctx.effect(() => $mount(...)) без await: слот успевал отрендериться до
-  // появления remote.edtStatus, и страница падала с «cannot get property
-  // remote.edtStatus without inject».
-  const disposeMount = await ctx.remote.$mount(TYPERT_REMOTE);
-  ctx.effect(() => disposeMount, 'edt-status: mount contract');
+  // 1. Контракт монтируется первым и дожидается готовности.
+  const unmount = await ctx.remote.$mount(TYPERT_REMOTE);
+
+  // 2. Всё, что читает remote.edtStatus, живёт во вложенном scope: он создаётся
+  //    после $mount, поэтому зависимость уже существует.
+  const ui = ctx.inject(['remote.edtStatus'], (inner) => registerUi(inner, ctx));
+
+  try {
+    await ui;
+  } catch (error) {
+    await ui.dispose();
+    await unmount();
+    throw error;
+  }
+
+  ctx.effect(
+    () => async () => {
+      await ui.dispose();
+      await unmount();
+    },
+    'edt-status: mount contract and UI',
+  );
+}
+
+/**
+ * Регистрирует слоты и тип вкладки внутри scope с готовым `remote.edtStatus`.
+ * @param ctx - вложенный Context с разрешённой зависимостью.
+ * @param root - верхний Context: `$mount` и сервисы правой колонки живут там.
+ */
+function registerUi(ctx, root) {
+  const t = () => ctx.locale.bind(NS);
 
   ctx.effect(() => ctx.locale.register(NS, { en, ru }), 'edt-status: dictionaries');
-
-  const t = () => ctx.locale.bind(NS);
 
   // Тип вкладки: страница, открываемая по kind, без адресных globs.
   ctx.effect(
     () =>
-      ctx.sidebarRightTabs.register({
+      root.sidebarRightTabs.register({
         id: PANEL_ID,
         kind: PANEL_KIND,
         priority: 'extension',
@@ -115,7 +139,7 @@ export async function apply(ctx) {
         locale: NS,
       },
       function EdtStatusLauncher() {
-        return h(EdtStatusLauncherButton, { ctx, t: t() });
+        return h(EdtStatusLauncherButton, { ctx: root, t: t() });
       },
     ),
   );

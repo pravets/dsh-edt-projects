@@ -1196,9 +1196,11 @@ window.__ModuleLoader__.load({
     /**
     * Сервисы, без которых панель не работает.
     *
-    * `remote` — для $mount контракта; `sidebarRight`/`sidebarRightTabs` — чтобы
-    * занять правую колонку; `sessions`/`workspaces` — чтобы найти текущий чат,
-    * когда пользователь открывает панель кнопкой, а не через чат.
+    * ВАЖНО: здесь НЕЛЬЗЯ объявлять `remote.edtStatus`. Этот namespace появляется
+    * только после $mount, поэтому как зависимость на верхнем уровне он никогда
+    * не удовлетворится. Слоты регистрируются во вложенном `ctx.inject([
+    * 'remote.edtStatus'])`, который создаётся уже после монтирования — так же
+    * поступает официальный dsh-client-ui-action-cards.
     */
     const inject = [
     	"slots",
@@ -1207,8 +1209,7 @@ window.__ModuleLoader__.load({
     	"sidebarRight",
     	"sidebarRightTabs",
     	"sessions",
-    	"workspaces",
-    	"layout"
+    	"workspaces"
     ];
     /**
     * Регистрирует тип вкладки, её тело и пункт в навигации.
@@ -1216,14 +1217,32 @@ window.__ModuleLoader__.load({
     */
     async function apply(ctx) {
     	globalThis.__dshEdtPanelStyle?.();
-    	const disposeMount = await ctx.remote.$mount(TYPERT_REMOTE);
-    	ctx.effect(() => disposeMount, "edt-status: mount contract");
+    	const unmount = await ctx.remote.$mount(TYPERT_REMOTE);
+    	const ui = ctx.inject(["remote.edtStatus"], (inner) => registerUi(inner, ctx));
+    	try {
+    		await ui;
+    	} catch (error) {
+    		await ui.dispose();
+    		await unmount();
+    		throw error;
+    	}
+    	ctx.effect(() => async () => {
+    		await ui.dispose();
+    		await unmount();
+    	}, "edt-status: mount contract and UI");
+    }
+    /**
+    * Регистрирует слоты и тип вкладки внутри scope с готовым `remote.edtStatus`.
+    * @param ctx - вложенный Context с разрешённой зависимостью.
+    * @param root - верхний Context: `$mount` и сервисы правой колонки живут там.
+    */
+    function registerUi(ctx, root) {
+    	const t = () => ctx.locale.bind(NS);
     	ctx.effect(() => ctx.locale.register(NS, {
     		en,
     		ru
     	}), "edt-status: dictionaries");
-    	const t = () => ctx.locale.bind(NS);
-    	ctx.effect(() => ctx.sidebarRightTabs.register({
+    	ctx.effect(() => root.sidebarRightTabs.register({
     		id: PANEL_ID,
     		kind: PANEL_KIND,
     		priority: "extension",
@@ -1250,7 +1269,7 @@ window.__ModuleLoader__.load({
     		locale: NS
     	}, function EdtStatusLauncher() {
     		return h(EdtStatusLauncherButton, {
-    			ctx,
+    			ctx: root,
     			t: t()
     		});
     	}));
