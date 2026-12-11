@@ -1,5 +1,159 @@
 import { z } from "zod";
-import { createTypertRemoteInfo } from "@deepseek-ai/dsh-typert-protocol/remote-info";
+// node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js
+/** Lazy assembly of generated Remote definitions using caller-supplied Zod; no runtime imports. */
+/**
+* Retain one generated definition per endpoint without constructing parsers or projections.
+* The class instance builds its shared descriptor/method index on first access;
+* input schemas and JSON Schema projections are cached only when requested.
+* @param spec - compiler-produced method facts and Zod factories.
+* @param zod - the generated artifact's Zod runtime for named-input parsers.
+* @returns a lazy, mountable info instance with no registration or transport effects.
+*/
+function createTypertRemoteInfo(spec, zod) {
+	return new RemoteInfo(spec, zod);
+}
+var RemoteInfo = class {
+	spec;
+	zod;
+	index;
+	constructor(spec, zod) {
+		this.spec = spec;
+		this.zod = zod;
+	}
+	get package() {
+		return this.spec.package;
+	}
+	get descriptors() {
+		return this.resolve().descriptors;
+	}
+	get methods() {
+		return this.resolve().methods;
+	}
+	resolve() {
+		if (this.index !== void 0) return this.index;
+		const zod = this.zod;
+		const descriptors = [];
+		const methods = Object.create(null);
+		for (const [endpoint, definition] of Object.entries(this.spec.methods)) {
+			const separator = endpoint.indexOf("/");
+			const namespace = endpoint.slice(0, separator);
+			const method = endpoint.slice(separator + 1);
+			const parameters = definition.parameters.map((parameter) => ({
+				...parameter,
+				wire: parameter.wire ?? parameter.name
+			}));
+			const descriptor = {
+				...definition,
+				id: `${this.spec.package}#${endpoint}`,
+				namespace,
+				method,
+				parameters,
+				result: definition.result.description === void 0 ? definition.result : new ResultValue(definition.result)
+			};
+			if (definition.invocation.kind === "direct") {
+				const inputs = [];
+				methods[endpoint] = Object.assign(descriptor, {
+					input(options) {
+						const strict = options?.strict === true;
+						return inputs[strict ? 1 : 0] ??= new NamedInput(parameters, strict, zod);
+					},
+					invoke(remote, input, signal) {
+						const named = input;
+						const values = parameters.map((parameter) => named[parameter.wire]);
+						if (definition.cancellation !== void 0) values.push(signal);
+						const receiver = Reflect.get(remote, namespace);
+						return Reflect.get(receiver, method).apply(receiver, values);
+					}
+				});
+			}
+			descriptors.push(descriptor);
+		}
+		return this.index = {
+			descriptors,
+			methods
+		};
+	}
+};
+function optional(parameter) {
+	return parameter.source === "json" && parameter.acceptsUndefined === true;
+}
+var NamedInput = class {
+	parameters;
+	strict;
+	zod;
+	schema;
+	projection;
+	constructor(parameters, strict, zod) {
+		this.parameters = parameters;
+		this.strict = strict;
+		this.zod = zod;
+	}
+	codec(parameter) {
+		return this.strict ? parameter.strictCodec : parameter.codec;
+	}
+	create = () => this.schema ??= this.zod.strictObject(Object.fromEntries(this.parameters.map((parameter) => {
+		const value = this.codec(parameter).create();
+		return [parameter.wire, optional(parameter) ? value.optional() : value.nonoptional()];
+	})));
+	get jsonSchema() {
+		return this.project().jsonSchema;
+	}
+	get jsonSchemaError() {
+		return this.project().jsonSchemaError;
+	}
+	project() {
+		if (this.projection !== void 0) return this.projection;
+		const unavailable = this.parameters.find((parameter) => this.codec(parameter).jsonSchema === void 0);
+		if (unavailable !== void 0) return this.projection = { jsonSchemaError: this.codec(unavailable).jsonSchemaError ?? `No JSON Schema for parameter ${unavailable.wire}` };
+		return this.projection = { jsonSchema: {
+			type: "object",
+			properties: Object.fromEntries(this.parameters.map((parameter) => [parameter.wire, {
+				...this.codec(parameter).jsonSchema,
+				...parameter.description === void 0 ? {} : { description: parameter.description }
+			}])),
+			required: this.parameters.filter((parameter) => !optional(parameter)).map((parameter) => parameter.wire),
+			additionalProperties: false
+		} };
+	}
+};
+var ResultValue = class {
+	spec;
+	projection;
+	constructor(spec) {
+		this.spec = spec;
+	}
+	get mode() {
+		return this.spec.mode;
+	}
+	get typeSymbol() {
+		return this.spec.typeSymbol;
+	}
+	get create() {
+		return this.spec.create;
+	}
+	get decode() {
+		return this.spec.decode;
+	}
+	get encode() {
+		return this.spec.encode;
+	}
+	get description() {
+		return this.spec.description;
+	}
+	get jsonSchemaError() {
+		return this.spec.jsonSchemaError;
+	}
+	get jsonSchema() {
+		if (this.projection === void 0) {
+			const schema = this.spec.jsonSchema;
+			this.projection = { value: schema === void 0 ? void 0 : {
+				...schema,
+				description: this.spec.description
+			} };
+		}
+		return this.projection.value;
+	}
+};
 // packages/dsh-edt-projects/client/contract.js
 const requestSchema = () => z.object({
 	workspaceId: z.string().min(1),
@@ -128,7 +282,8 @@ const codec = (typeSymbol, create) => ({
 const PACKAGE = "dsh-edt-projects";
 const NAMESPACE = "edtStatus";
 const requestCodec = (endpoint) => codec(`${PACKAGE}#${NAMESPACE}/${endpoint}:request`, requestSchema);
-const spec = {
+/** Контракт для ctx.remote.$mount(); экспорт по умолчанию — требование загрузчика. */
+const TYPERT_REMOTE = createTypertRemoteInfo({
 	package: PACKAGE,
 	methods: {
 		[`${NAMESPACE}/read`]: {
@@ -159,8 +314,6 @@ const spec = {
 			result: codec(`${PACKAGE}#${NAMESPACE}/follow:result`, frameSchema)
 		}
 	}
-};
-/** Контракт для ctx.remote.$mount(); экспорт по умолчанию — требование загрузчика. */
-const TYPERT_REMOTE = createTypertRemoteInfo(spec, z);
+}, z);
 export { TYPERT_REMOTE, TYPERT_REMOTE as default };
 

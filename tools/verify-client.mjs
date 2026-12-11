@@ -176,9 +176,29 @@ try {
   assert.ok(effects.length > 0, 'apply не зарегистрировал эффектов');
   ok(`эффектов зарегистрировано: ${effects.length}`);
 
+  // Модуль обязан работать на таблице загрузчика: любой require вне неё
+  // валит загрузку панели целиком. Именно это случилось с
+  // @deepseek-ai/dsh-typert-protocol/remote-info.
+  const allowedRequires = new Set([
+    'react',
+    'react/jsx-runtime',
+    'react-dom',
+    'zod',
+    '@deepseek-ai/cordis',
+  ]);
+  const bundle = readFileSync(clientFile, 'utf8');
+  const required = [...bundle.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1]);
+  for (const specifier of new Set(required)) {
+    assert.equal(
+      allowedRequires.has(specifier),
+      true,
+      `require("${specifier}") вне таблицы модулей браузера — загрузка упадёт`,
+    );
+  }
+  ok(`внешние модули только из таблицы: ${[...new Set(required)].join(', ')}`);
+
   // Никаких вызовов окружения при активации. Ищем вызовы, а не упоминания:
   // строка «Overridden by edt_workspace root» — это текст подсказки.
-  const bundle = readFileSync(clientFile, 'utf8');
   const forbiddenCalls = [
     /\.edt_pin\s*\(/,
     /\.edt_workspace\s*\(/,

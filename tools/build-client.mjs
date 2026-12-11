@@ -17,14 +17,20 @@ const outFile = join(bundleDir, 'lib', 'client.js');
 /** Пакет-владелец клиентского артефакта (id модуля в загрузчике). */
 export const CLIENT_MODULE_ID = 'dsh-edt-projects';
 
-/** Зависимости, которые обязана предоставить таблица загрузчика браузера. */
+/**
+ * Зависимости, которые обязана предоставить таблица загрузчика браузера.
+ *
+ * `@deepseek-ai/dsh-typert-protocol/remote-info` здесь НЕ externals: в таблице
+ * модулей его нет (в ней только cordis, react, zod и клиентские пакеты DSH),
+ * поэтому ссылка на него валила загрузку панели. Фабрика контракта импортирует
+ * только типы, так что она безопасно входит в бандл целиком.
+ */
 export const EXTERNALS = [
   'react',
   'react/jsx-runtime',
   'react-dom',
   'zod',
   '@deepseek-ai/cordis',
-  '@deepseek-ai/dsh-typert-protocol/remote-info',
 ];
 
 /** Собирает lib/client.js. */
