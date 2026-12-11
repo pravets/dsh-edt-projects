@@ -280,6 +280,14 @@
   color: var(--dsw-alias-label-error);
 }
 
+.edt-list__item--warning {
+  color: var(--dsw-alias-label-warning, var(--dsw-alias-label-secondary));
+}
+
+.edt-list__item--info {
+  color: var(--dsw-alias-label-secondary);
+}
+
 .edt-table {
   width: 100%;
   border-collapse: collapse;

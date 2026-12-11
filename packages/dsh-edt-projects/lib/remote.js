@@ -154,14 +154,37 @@ var ResultValue = class {
 		return this.projection.value;
 	}
 };
-// packages/dsh-edt-projects/client/contract.js
-const requestSchema = () => z.object({
+// packages/dsh-edt-projects/client/status-schema.js
+/** Namespace Remote-контракта панели. */
+const EDT_STATUS_NAMESPACE = "edtStatus";
+/** Пакет-владелец контракта (совпадает с name в package.json бандла). */
+const EDT_STATUS_PACKAGE = "dsh-edt-projects";
+/** Состояния живости процесса EDT. */
+const PROCESS_STATES = [
+	"alive",
+	"not-running",
+	"unknown"
+];
+/** Состояния ответа HTTP-пробы `/health`. */
+const HEALTH_STATES = [
+	"ready",
+	"not-ready",
+	"unknown"
+];
+/** Виды маршрута проекта. */
+const ROUTE_KINDS = [
+	"main-checkout",
+	"linked-worktree",
+	"no-repository"
+];
+const requestSchema = () => z.strictObject({
 	workspaceId: z.string().min(1),
 	sessionId: z.string().min(1)
 });
 const diagnosticSchema = () => z.object({
 	source: z.string(),
 	kind: z.string(),
+	code: z.string().optional(),
 	message: z.string()
 });
 const importSchema = () => z.object({
@@ -203,11 +226,7 @@ const statusSchema = () => z.object({
 		inherited: z.boolean()
 	}),
 	route: z.object({
-		kind: z.enum([
-			"main-checkout",
-			"linked-worktree",
-			"no-repository"
-		]),
+		kind: z.enum(ROUTE_KINDS),
 		cwd: z.string().optional(),
 		root: z.string().optional(),
 		mainRoot: z.string().optional(),
@@ -220,16 +239,9 @@ const statusSchema = () => z.object({
 		}))
 	}),
 	edt: z.object({
-		process: z.enum([
-			"alive",
-			"not-running",
-			"unknown"
-		]),
-		health: z.enum([
-			"ready",
-			"not-ready",
-			"unknown"
-		]),
+		process: z.enum(PROCESS_STATES),
+		health: z.enum(HEALTH_STATES),
+		markerReady: z.boolean().optional(),
 		phase: z.string().optional(),
 		since: z.string().optional(),
 		updated: z.string().optional(),
@@ -257,61 +269,75 @@ const statusSchema = () => z.object({
 		connection: z.string().optional(),
 		error: z.string().optional()
 	})),
-	diagnostics: z.array(diagnosticSchema()),
-	capabilities: z.object({ commands: z.array(z.string()) })
+	diagnostics: z.array(diagnosticSchema())
 });
-const frameSchema = () => z.union([
-	z.object({
-		type: z.literal("baseline"),
-		status: statusSchema()
-	}),
-	z.object({
-		type: z.literal("changed"),
-		status: statusSchema()
-	}),
-	z.object({
-		type: z.literal("reset"),
-		status: statusSchema()
-	})
-]);
-const codec = (typeSymbol, create) => ({
-	mode: "strict",
-	typeSymbol,
-	create
-});
-const PACKAGE = "dsh-edt-projects";
-const NAMESPACE = "edtStatus";
-const requestCodec = (endpoint) => codec(`${PACKAGE}#${NAMESPACE}/${endpoint}:request`, requestSchema);
+const frameSchema = () => z.union([z.object({
+	type: z.literal("baseline"),
+	status: statusSchema()
+}), z.object({
+	type: z.literal("changed"),
+	status: statusSchema()
+})]);
+/** Безопасная проекция zod-схемы в JSON Schema для потребителей Remote. */
+function toJsonSchema(schema) {
+	try {
+		return z.toJSONSchema(schema, { io: "input" });
+	} catch {
+		return;
+	}
+}
+/**
+* Один строгий кодек для значения, реально проверяемого на границе.
+* @param typeSymbol - символ типа в реестре Typert.
+* @param create - фабрика zod-схемы.
+* @param description - описание значения для потребителей.
+*/
+const strictCodec = (typeSymbol, create, description) => {
+	const jsonSchema = toJsonSchema(create());
+	return {
+		mode: "strict",
+		typeSymbol,
+		create,
+		...description === void 0 ? {} : { description },
+		...jsonSchema === void 0 ? { jsonSchemaError: `JSON Schema is not available for ${typeSymbol}` } : { jsonSchema }
+	};
+};
+/**
+* Параметр `request` для методов `edtStatus/read` и `edtStatus/follow`.
+* Обычный и strict-режимы используют один строгий объектный парсер, поэтому
+* `input({ strict: true })` и `jsonSchema` всегда доступны потребителю.
+*/
+const requestParameter = (endpoint, description) => {
+	const typeSymbol = `${EDT_STATUS_PACKAGE}#${EDT_STATUS_NAMESPACE}/${endpoint}:request`;
+	const codec = strictCodec(typeSymbol, requestSchema, description);
+	return {
+		name: "request",
+		wire: "request",
+		source: "json",
+		codec,
+		strictCodec: codec
+	};
+};
 /** Контракт для ctx.remote.$mount(); экспорт по умолчанию — требование загрузчика. */
 const TYPERT_REMOTE = createTypertRemoteInfo({
-	package: PACKAGE,
+	package: EDT_STATUS_PACKAGE,
 	methods: {
-		[`${NAMESPACE}/read`]: {
+		[`${EDT_STATUS_NAMESPACE}/read`]: {
 			service: "edtStatus",
 			description: "Read the 1C project status for one Workspace Session.",
 			invocation: { kind: "direct" },
-			parameters: [{
-				name: "request",
-				wire: "request",
-				source: "json",
-				codec: requestCodec("read")
-			}],
+			parameters: [requestParameter("read", "Workspace and Session to read.")],
 			cancellation: { parameter: "signal" },
-			result: codec(`${PACKAGE}#${NAMESPACE}/read:result`, statusSchema)
+			result: strictCodec(`${EDT_STATUS_PACKAGE}#${EDT_STATUS_NAMESPACE}/read:result`, statusSchema)
 		},
-		[`${NAMESPACE}/follow`]: {
+		[`${EDT_STATUS_NAMESPACE}/follow`]: {
 			service: "edtStatus",
 			description: "Follow the 1C project status while the panel is visible.",
 			mode: "stream",
 			invocation: { kind: "direct" },
-			parameters: [{
-				name: "request",
-				wire: "request",
-				source: "json",
-				codec: requestCodec("follow")
-			}],
+			parameters: [requestParameter("follow", "Workspace and Session to follow.")],
 			cancellation: { parameter: "signal" },
-			result: codec(`${PACKAGE}#${NAMESPACE}/follow:result`, frameSchema)
+			result: strictCodec(`${EDT_STATUS_PACKAGE}#${EDT_STATUS_NAMESPACE}/follow:result`, frameSchema)
 		}
 	}
 }, z);

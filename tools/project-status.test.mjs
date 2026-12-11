@@ -66,9 +66,33 @@ test('снимок содержит версию схемы и обе секци
   assert.equal(status.route.kind, 'linked-worktree');
   assert.equal(status.edt.toolsKnown, true);
   assert.equal(status.edt.process, 'alive');
-  assert.equal(status.edt.health, 'ready');
+  assert.equal(status.edt.health, 'unknown', 'без свежей HTTP-пробы health неизвестен, даже если маркер ready');
   // Команды в первой версии отсутствуют: панель только читает.
-  assert.deepEqual(status.capabilities.commands, []);
+  assert.equal('capabilities' in status, false);
+});
+
+test('health отражает свежую HTTP-пробу, а ready-маркер — отдельный факт', () => {
+  const healthy = buildProjectStatus({
+    context: context(),
+    activation: context().activation,
+    workspace: { ...workspace(), healthProbe: true, markerReady: true },
+    liveAgent: true,
+    diagnostics: [],
+    deps: { alive: () => true },
+  });
+  assert.equal(healthy.edt.health, 'ready');
+  assert.equal(healthy.edt.markerReady, true);
+
+  const hung = buildProjectStatus({
+    context: context(),
+    activation: context().activation,
+    workspace: { ...workspace(), healthProbe: false, markerReady: true },
+    liveAgent: true,
+    diagnostics: [],
+    deps: { alive: () => true },
+  });
+  assert.equal(hung.edt.health, 'not-ready');
+  assert.equal(hung.edt.markerReady, true);
 });
 
 test('живой процесс, health и число tools — независимые факты', () => {
@@ -153,6 +177,95 @@ test('секреты в диагностике маскируются', () => {
   assert.match(sanitizeDiagnostic('api_key=abcdef'), /api_key=\*\*\*/);
   assert.match(sanitizeDiagnostic('use ${credential:github} here'), /credential:\*\*\*/);
   assert.match(sanitizeDiagnostic('http://user:pass@host/mcp'), /\/\/\*\*\*@host\/mcp/);
+});
+
+test('секреты в JSON-полях диагностики маскируются', () => {
+  const cleaned = sanitizeDiagnostic('failed: {"token":"***REDACTED_SECRET_ASSIGNMENT***","api_key":"abcd","password":"xyz"}');
+  assert.equal(cleaned.includes('***REDACTED_SECRET_ASSIGNMENT***'), false);
+  assert.equal(cleaned.includes('abcd'), false);
+  assert.equal(cleaned.includes('xyz'), false);
+  assert.match(cleaned, /"token":"\*\*\*"/);
+  assert.match(cleaned, /"api_key":"\*\*\*"/);
+  assert.match(cleaned, /"password":"\*\*\*"/);
+});
+
+test('однострочный stack-трейс обрезается до кадров', () => {
+  assert.equal(
+    sanitizeDiagnostic('Error: boom\n    at fn (file:///x.js:1:1)\n    at main (file:///x.js:2:1)'),
+    'Error: boom',
+  );
+  assert.equal(
+    sanitizeDiagnostic('Error: boom at fn (file:///x.js:1:1) at main (file:///x.js:2:1)'),
+    'Error: boom',
+  );
+});
+
+test('warning:null считается отсутствием предупреждения', () => {
+  const status = buildProjectStatus({
+    context: context(),
+    activation: context().activation,
+    workspace: { ...workspace(), warning: null },
+    liveAgent: true,
+    diagnostics: [],
+  });
+  assert.equal(status.edt.memoryWarning, undefined);
+});
+
+test('linked worktree с выключенным EDT остаётся linked-worktree', () => {
+  const status = buildProjectStatus({
+    context: context(),
+    activation: { enabled: false, reason: 'disabled' },
+    workspace: { state: 'off', reason: 'disabled' },
+    liveAgent: true,
+    diagnostics: [],
+  });
+  assert.equal(status.route.kind, 'linked-worktree');
+  assert.equal(status.route.mainRoot, 'C:/git/trade');
+  assert.deepEqual(status.edt.warnings, []);
+});
+
+test('off и error снимки проходят опубликованную схему ProjectStatus', async () => {
+  const { createEdtStatusContract } = await import('../packages/dsh-edt-projects/lib/edt-status-contract.mjs');
+  const schema = createEdtStatusContract().invocations[0].result.create();
+  for (const state of ['off', 'error']) {
+    const status = buildProjectStatus({
+      context: { ...context(), repositories: [] },
+      activation: { enabled: false, reason: 'not-selected' },
+      workspace: { state, reason: 'disabled' },
+      liveAgent: true,
+      diagnostics: [],
+    });
+    assert.deepEqual(status.edt.warnings, []);
+    const parsed = schema.safeParse(status);
+    assert.equal(parsed.success, true, `${state}: ${JSON.stringify(parsed.error?.issues)}`);
+  }
+});
+
+test('connectionError попадает в снимок после маскирования', () => {
+  const status = buildProjectStatus({
+    context: context(),
+    activation: context().activation,
+    workspace: workspace(),
+    servers: [
+      { name: 'bsl', configured: true, state: 'mounted', scope: 'session', connection: 'reconnecting', connectionError: 'ECONNREFUSED token=abc' },
+    ],
+    liveAgent: true,
+    diagnostics: [],
+  });
+  assert.equal(status.servers[0].error, 'ECONNREFUSED token=***');
+});
+
+test('без живого агента диагностика несёт машинный код для локализации', () => {
+  const status = buildProjectStatus({
+    context: context(),
+    activation: context().activation,
+    workspace: workspace(),
+    liveAgent: false,
+    diagnostics: [],
+  });
+  const note = status.diagnostics.find((item) => item.source === 'session');
+  assert.equal(note?.code, 'no-live-agent');
+  assert.equal(note?.kind, 'info');
 });
 
 test('стек-трейс не попадает в снимок целиком', () => {

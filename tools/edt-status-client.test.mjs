@@ -10,7 +10,8 @@ import { join } from 'node:path';
 
 import { currentTarget, sessionOptionsOf } from '../packages/dsh-edt-projects/client/target.js';
 import { createTranslator, en, ru } from '../packages/dsh-edt-projects/client/locales.js';
-import { createStatusApi, failureMessage } from '../packages/dsh-edt-projects/client/api.js';
+import { createStatusApi, failureMessage, asRemoteError } from '../packages/dsh-edt-projects/client/api.js';
+import { useProjectStatus, FALLBACK_POLL_MS } from '../packages/dsh-edt-projects/client/useProjectStatus.js';
 import {
   formatMoment,
   serverStateText,
@@ -39,10 +40,106 @@ test('переводчик подставляет параметры и отка
   assert.equal(remote('title'), en.title, 'неизвестный ключ берётся из словаря');
 });
 
-test('сообщение об ошибке не теряет код', () => {
+test('сообщение об ошибке не теряет код и не дублирует префикс', () => {
   assert.equal(failureMessage({ code: 'edt/denied', message: 'нет доступа' }), 'edt/denied: нет доступа');
+  assert.equal(
+    failureMessage(asRemoteError({ code: 'edt/no-target', message: 'нет сессии' })),
+    'edt/no-target: нет сессии',
+  );
   assert.equal(failureMessage(new Error('boom')), 'boom');
   assert.equal(failureMessage(undefined), 'Неизвестная ошибка');
+});
+
+test('useProjectStatus: fallback-poll применяет снимок, loading сбрасывается, refresh не убивает follow', async () => {
+  // Хук использует React-хуки; подменяем их на минимальный stateful-раннер.
+  const React = (await import('react')).default;
+  const internals = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+  const originalDispatcher = internals.ReactCurrentDispatcher.current;
+  const states = [];
+  const refs = [];
+  let cursor = 0;
+  let refCursor = 0;
+  let effects = [];
+  const cleanups = [];
+  const runRender = (fn) => {
+    cursor = 0;
+    refCursor = 0;
+    return fn();
+  };
+  internals.ReactCurrentDispatcher.current = {
+    useState(init) {
+      const idx = cursor++;
+      if (states.length <= idx) states.push(typeof init === 'function' ? init() : init);
+      const set = (next) => {
+        states[idx] = typeof next === 'function' ? next(states[idx]) : next;
+      };
+      return [states[idx], set];
+    },
+    useRef(init) {
+      cursor += 1;
+      const idx = refCursor++;
+      if (refs.length <= idx) refs.push({ current: init });
+      return refs[idx];
+    },
+    useMemo(fn) {
+      const idx = cursor++;
+      if (states.length <= idx) states.push(fn());
+      return states[idx];
+    },
+    useCallback(fn) {
+      cursor += 1;
+      return fn;
+    },
+    useEffect(fn) {
+      effects.push(fn);
+    },
+  };
+
+  const target = { workspaceId: 'w1', sessionId: 's1' };
+  let followCalls = 0;
+  let followDisposed = 0;
+  const remote = {
+    edtStatus: {
+      follow: () => {
+        followCalls += 1;
+        let sent = false;
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield { type: 'baseline', status: { marker: 'from-stream' } };
+          },
+          dispose: () => {
+            followDisposed += 1;
+          },
+        };
+      },
+      read: async () => ({ ok: true, value: { marker: 'from-read' } }),
+    },
+  };
+
+  try {
+    const first = runRender(() => useProjectStatus({ remote, active: true, initialTarget: target }));
+    const initialEffects = effects.splice(0);
+    for (const fn of initialEffects) {
+      const cleanup = fn();
+      if (typeof cleanup === 'function') cleanups.push(cleanup);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const second = runRender(() => useProjectStatus({ remote, active: true, initialTarget: target }));
+    effects.splice(0);
+    assert.equal(second.loading, false, 'loading сброшен после первого принятого снимка');
+    assert.deepEqual(second.status, { marker: 'from-stream' });
+
+    await second.refresh();
+    assert.equal(followDisposed, 0, 'refresh не отменяет подписку follow');
+    assert.equal(followCalls, 1);
+    assert.equal(states[2].marker, 'from-read', 'refresh записал новый снимок');
+    assert.equal(states[3], undefined, 'ошибка очищена после успешного refresh');
+    assert.equal(states[4], false);
+    for (const cleanup of cleanups) cleanup();
+  } finally {
+    internals.ReactCurrentDispatcher.current = originalDispatcher;
+  }
 });
 
 test('API читает ok-результат и бросает ошибку Remote', async () => {

@@ -8,7 +8,9 @@
 //   projectContextForCwd(cwd) -> { cwd, repositories, effective, activation, workspace, workspaceOverride? }
 //   describeWorkspace(plan, deps) -> описание окружения (см. lib/index.js)
 //   configuredEntries(context) -> [{ name, state, configured, transport, root, endpoint }]
-//   liveServerRows(agent) -> строки snapshot() для живого агента
+//   liveServerRows(agent, deps, workspace) -> строки snapshot() для живого агента;
+//     уже прочитанное описание `workspace` (или его ошибка) передаётся внутрь,
+//     чтобы повторное чтение EDT не обнуляло строки остальных серверов
 //   logsDirOf(workspace) -> каталог логов
 //   alive(pid, images?) -> признак живого процесса
 
@@ -33,6 +35,7 @@ export async function readProjectStatus(target, ports, options = {}) {
     sessionPersistence: ports.sessionPersistence,
     projectionCache: ports.projectionCache,
     cwdOf: ports.cwdOf,
+    signal: options.signal,
   });
 
   const diagnostics = [];
@@ -64,7 +67,7 @@ export async function readProjectStatus(target, ports, options = {}) {
   try {
     servers = resolved.agent === undefined
       ? ports.configuredEntries(context)
-      : ports.liveServerRows(resolved.agent, options.alive ?? ports.alive);
+      : ports.liveServerRows(resolved.agent, options.alive ?? ports.alive, workspace);
   } catch (error) {
     diagnostics.push({
       source: 'servers',
@@ -103,10 +106,18 @@ export async function readProjectStatus(target, ports, options = {}) {
  */
 export function statusChanged(left, right) {
   if (left === undefined || right === undefined) return true;
-  const strip = (value) => {
-    if (value === null || typeof value !== 'object') return value;
-    const { readAt, ...rest } = value;
-    return rest;
-  };
-  return JSON.stringify(strip(left)) !== JSON.stringify(strip(right));
+  return JSON.stringify(comparable(left)) !== JSON.stringify(comparable(right));
+}
+
+/** Производные времени чтения поля, не являющиеся новым фактом о проекте. */
+const READ_TIME_FIELDS = new Set(['readAt', 'dataUpdatedAt', 'elapsedMs', 'updatedAgoMs']);
+
+function comparable(value) {
+  if (Array.isArray(value)) return value.map(comparable);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !READ_TIME_FIELDS.has(key))
+      .map(([key, entry]) => [key, comparable(entry)]),
+  );
 }

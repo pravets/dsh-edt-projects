@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { z } from 'zod';
+import { getEventListeners } from 'node:events';
 import {
   EDT_STATUS_NAMESPACE,
   EDT_STATUS_PACKAGE,
@@ -11,6 +12,8 @@ import {
 } from '../packages/dsh-edt-projects/lib/edt-status-contract.mjs';
 import { EdtStatusService } from '../packages/dsh-edt-projects/lib/edt-status-service.mjs';
 import { bindTypertRemote } from '../packages/dsh-edt-projects/lib/typert-binding.mjs';
+import { createChangeSignal } from '../packages/dsh-edt-projects/lib/index.js';
+import { writeProgress } from '../packages/dsh-edt-projects/lib/workspace.mjs';
 
 /** Минимальный снимок, проходящий схему. */
 const snapshot = (overrides = {}) => ({
@@ -28,7 +31,6 @@ const snapshot = (overrides = {}) => ({
   edt: { process: 'alive', health: 'ready', warnings: [], toolsKnown: true },
   servers: [],
   diagnostics: [],
-  capabilities: { commands: [] },
   ...overrides,
 });
 
@@ -166,6 +168,124 @@ test('follow не рассылает кадры, если снимок не из
   controller.abort();
   const done = await pending;
   assert.equal(done.done, true);
+});
+
+test('follow не крутится в busy-loop после notify() с неизменным снимком', async () => {
+  const changes = createChangeSignal();
+  let reads = 0;
+  const provider = Object.assign(
+    async () => {
+      reads += 1;
+      return snapshot();
+    },
+  );
+  Object.defineProperty(provider, 'changed', { get: () => changes.promise });
+  const service = new EdtStatusService(ctxStub(), { provider });
+  const controller = new AbortController();
+  const iterator = service.follow({ workspaceId: 'w1', sessionId: 's1' }, controller.signal);
+  await iterator.next();
+  assert.equal(reads, 1);
+
+  // Первый notify будит ожидание, но снимок тот же: поток обязан уснуть на
+  // НОВОМ promise, а не крутить readOnce вхолостую.
+  const pending = iterator.next();
+  changes.notify();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(reads, 2, `после одного notify() ожидалось 2 чтения, получено ${reads}`);
+
+  controller.abort();
+  await pending;
+  await iterator.return();
+});
+test('follow захватывает promise события до чтения снимка и не теряет изменение', async () => {
+  const changes = createChangeSignal();
+  let phase = 'gui';
+  let reads = 0;
+  const provider = Object.assign(
+    async () => {
+      reads += 1;
+      const current = phase;
+      // Изменение происходит, пока идёт чтение снимка.
+      if (current === 'gui') {
+        phase = 'ready';
+        changes.notify();
+      }
+      return snapshot({ edt: { process: 'alive', health: 'ready', phase: current, warnings: [], toolsKnown: true } });
+    },
+  );
+  Object.defineProperty(provider, 'changed', { get: () => changes.promise });
+  const service = new EdtStatusService(ctxStub(), { provider });
+  const iterator = service.follow({ workspaceId: 'w1', sessionId: 's1' });
+  const first = await iterator.next();
+  assert.equal(first.value.status.edt.phase, 'gui');
+  // Событие уже случилось во время baseline: следующий next() не должен зависнуть.
+  const second = await iterator.next();
+  assert.equal(second.value.type, 'changed');
+  assert.equal(second.value.status.edt.phase, 'ready');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(reads, 2, 'после обработанного изменения поток снова ждёт событие');
+  await iterator.return();
+});
+
+test('follow завершается без источника событий и снимает abort-слушателей после каждого ожидания', async () => {
+  const noEvents = new EdtStatusService(ctxStub(), { provider: async () => snapshot() });
+  const noEventsIterator = noEvents.follow({ workspaceId: 'w1', sessionId: 's1' });
+  await noEventsIterator.next();
+  const ended = await noEventsIterator.next();
+  assert.equal(ended.done, true);
+  assert.equal(noEvents.generations.size, 0);
+
+  const changes = createChangeSignal();
+  const service = new EdtStatusService(ctxStub(), {
+    provider: (() => {
+      const fn = async () => snapshot();
+      Object.defineProperty(fn, 'changed', { get: () => changes.promise });
+      return fn;
+    })(),
+  });
+  const controller = new AbortController();
+  const iterator = service.follow({ workspaceId: 'w1', sessionId: 's1' }, controller.signal);
+  await iterator.next();
+  for (let i = 0; i < 3; i += 1) {
+    const next = iterator.next();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    changes.notify();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 1, 'после события остаётся только слушатель внешнего сигнала');
+  }
+  controller.abort();
+  const stopped = await iterator.next();
+  assert.equal(stopped.done, true);
+  await iterator.return();
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+});
+
+test('follow проверяет отмену до первого чтения и после await', async () => {
+  const preAborted = new AbortController();
+  preAborted.abort();
+  let reads = 0;
+  const service = new EdtStatusService(ctxStub(), {
+    provider: async () => {
+      reads += 1;
+      return snapshot();
+    },
+  });
+  await assert.rejects(() => service.follow({ workspaceId: 'w1', sessionId: 's1' }, preAborted.signal).next());
+  assert.equal(reads, 0, 'уже отменённый вызов не читает провайдера');
+});
+
+test('контракт поддерживает input({strict:true}) и jsonSchema параметров', async () => {
+  const remote = (await import('../packages/dsh-edt-projects/lib/remote.js')).default;
+  for (const endpoint of ['edtStatus/read', 'edtStatus/follow']) {
+    const method = remote.methods[endpoint];
+    const strictInput = method.input({ strict: true });
+    const parser = strictInput.create();
+    assert.equal(parser.safeParse({ request: { workspaceId: 'w1', sessionId: 's1' } }).success, true);
+    assert.equal(parser.safeParse({ request: { workspaceId: 'w1', sessionId: 's1', extra: 1 } }).success, false);
+    assert.equal(parser.safeParse({ request: { workspaceId: 'w1', sessionId: 's1' }, extra: 1 }).success, false);
+    assert.ok(strictInput.jsonSchema, `${endpoint}: jsonSchema доступна`);
+    assert.equal(strictInput.jsonSchemaError, undefined);
+  }
 });
 
 test('dispose отменяет все поколения', async () => {

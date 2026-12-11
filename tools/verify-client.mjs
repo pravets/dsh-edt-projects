@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,7 +30,7 @@ const reactStub = {
 const modules = {
   react: reactStub,
   'react/jsx-runtime': { jsx: reactStub.createElement, jsxs: reactStub.createElement, Fragment: reactStub.Fragment },
-  zod: (await import('zod')).z ?? (await import('zod')),
+  zod: (await import('zod')),
   // Контракт монтируется через настоящий createTypertRemoteInfo, поэтому
   // подставляем реальную реализацию, а не заглушку.
   '@deepseek-ai/dsh-typert-protocol/remote-info': await import(
@@ -189,8 +189,16 @@ try {
   // отрендерится раньше появления remote.edtStatus.
   await exports.apply(ctx);
 
+  // Исполняем зарегистрированные эффекты и ждём их завершения: проверка $mount
+  // не должна зависеть от того, какая ветка inject сработала при apply().
+  for (const effect of effects) {
+    const cleanup = effect();
+    if (typeof cleanup === 'function') await cleanup();
+  }
+
   // Вложенный scope обязан создаваться ПОСЛЕ монтирования контракта.
-  assert.ok(mounted.length > 0, 'контракт не смонтирован: apply() не будет вызван');
+  assert.equal(mounted.length, 1, 'контракт не смонтирован через $mount ровно один раз');
+  assert.equal(mounted[0]?.package, 'dsh-edt-projects', '$mount получил чужой контракт');
   assert.ok(
     nestedScopes.some((names) => names.includes('remote.edtStatus')),
     'слоты не зарегистрированы в scope с remote.edtStatus',
@@ -272,7 +280,7 @@ try {
 try {
   const remoteCode = readFileSync(remoteFile, 'utf8');
   assert.match(remoteCode, /createTypertRemoteInfo/);
-  const mod = await import(new URL(`file://${remoteFile.replaceAll('\\', '/')}`));
+  const mod = await import(pathToFileURL(remoteFile));
   const info = mod.default ?? mod.TYPERT_REMOTE;
   assert.ok(info, 'нет default-экспорта контракта');
   assert.equal(info.package, 'dsh-edt-projects');
@@ -282,10 +290,16 @@ try {
   for (const descriptor of info.descriptors) {
     for (const parameter of descriptor.parameters) {
       assert.equal(parameter.codec.mode, 'strict', `${descriptor.method}:${parameter.name} не strict`);
+      assert.equal(typeof parameter.strictCodec?.create, 'function', `${descriptor.method}:${parameter.name} без strictCodec`);
+      assert.ok(parameter.strictCodec.jsonSchema, `${descriptor.method}:${parameter.name} без jsonSchema`);
+      const strictParser = descriptor.input({ strict: true }).create();
+      assert.equal(strictParser.safeParse({ request: { workspaceId: 'w1', sessionId: 's1' } }).success, true);
+      assert.equal(strictParser.safeParse({ request: { workspaceId: 'w1', sessionId: 's1', extra: 1 } }).success, false);
     }
     assert.equal(descriptor.result.mode, 'strict');
+    assert.ok(descriptor.result.jsonSchema, `${descriptor.method}: результат без jsonSchema`);
   }
-  ok(`контракт: ${endpoints.join(', ')}; все кодеки strict`);
+  ok(`контракт: ${endpoints.join(', ')}; все кодеки strict, strictCodec и jsonSchema на месте`);
 } catch (error) {
   fail(`контракт: ${error instanceof Error ? error.message : String(error)}`);
 }

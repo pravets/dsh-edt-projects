@@ -9,6 +9,10 @@ import assert from 'node:assert/strict';
 
 import { readProjectStatus, statusChanged } from '../packages/dsh-edt-projects/lib/project-status-provider.mjs';
 import { TargetError, resolvePanelTarget, storedSessionCwd } from '../packages/dsh-edt-projects/lib/target-resolve.mjs';
+import { buildProjectStatus } from '../packages/dsh-edt-projects/lib/project-status.mjs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /** Порт, который падает при любой попытке изменить окружение. */
 function readOnlyPorts(overrides = {}) {
@@ -93,9 +97,9 @@ test('чтение холодной сессии не возобновляет �
   assert.ok(status.diagnostics.some((item) => item.source === 'session'));
 });
 
-test('каталог берётся из кэша проекций, не из тела лога', () => {
+test('каталог берётся из кэша проекций, когда origin ещё не записан, не из тела лога', () => {
   const cwd = storedSessionCwd(
-    { id: 's2', cwd: 'C:/old' },
+    { id: 's2' },
     { projectionCache: { cachedSnapshot: () => ({ values: { workingDirectory: 'C:/git/trade' } }) } },
   );
   assert.equal(cwd, 'C:/git/trade');
@@ -163,9 +167,77 @@ test('без живого агента eager-сервер называется �
   assert.equal(edt?.tools, undefined, 'число инструментов без агента неизвестно');
 });
 
-test('statusChanged игнорирует только readAt', () => {
-  const base = { readAt: '2026-12-04T10:00:00.000Z', edt: { phase: 'gui' } };
-  assert.equal(statusChanged(base, { ...base, readAt: '2026-12-04T10:00:05.000Z' }), false);
-  assert.equal(statusChanged(base, { ...base, edt: { phase: 'ready' } }), true);
-  assert.equal(statusChanged(undefined, base), true);
+test('statusChanged игнорирует производные времени чтения на реальных снимках', () => {
+  const baseInput = {
+    context: { cwd: 'C:/git/trade/wt', repositories: [{ root: 'C:/git/trade/wt', mainRoot: 'C:/git/trade', isWorktree: true }] },
+    activation: { enabled: true, reason: 'project-file' },
+    workspace: { state: 'worktree', status: 'ready', phase: 'gui', since: '2026-12-04T10:00:00.000Z' },
+    liveAgent: true,
+    diagnostics: [],
+  };
+  const first = buildProjectStatus(baseInput);
+  const second = { ...first, readAt: '2026-12-04T10:00:05.000Z' };
+  second.edt = {
+    ...second.edt,
+    dataUpdatedAt: '2026-12-04T10:00:05.000Z',
+    elapsedMs: (first.edt.elapsedMs ?? 0) + 5000,
+    updatedAgoMs: 5000,
+  };
+  assert.equal(statusChanged(first, second), false);
+  assert.equal(statusChanged(first, { ...second, edt: { ...second.edt, phase: 'ready' } }), true);
+  assert.equal(statusChanged(undefined, first), true);
+});
+
+test('холодный cwd проходит через resolveContextCwd: чужой репозиторий не переключает проект', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'edt-target-'));
+  try {
+    const main = join(root, 'trade');
+    const wt = join(root, 'trade-wt');
+    const other = join(root, 'other');
+    for (const dir of [main, join(main, 'sub'), other]) {
+      mkdirSync(join(dir, '.git'), { recursive: true });
+      writeFileSync(join(dir, '.git', 'config'), '[core]\n\trepositoryformatversion = 0\n');
+    }
+    mkdirSync(join(main, '.git', 'worktrees', 'trade-wt'), { recursive: true });
+    mkdirSync(join(wt, 'sub'), { recursive: true });
+    writeFileSync(join(wt, '.git'), `gitdir: ${join(main, '.git', 'worktrees', 'trade-wt').replaceAll('\\', '/')}\n`);
+    writeFileSync(join(main, '.git', 'worktrees', 'trade-wt', 'commondir'), '../..\n');
+    writeFileSync(join(main, '.git', 'worktrees', 'trade-wt', 'gitdir'), `${join(wt, '.git').replaceAll('\\', '/')}\n`);
+
+    // cd в чужой репозиторий оставляет исходный checkout.
+    assert.equal(
+      storedSessionCwd(
+        { id: 's2', cwd: join(main, 'sub') },
+        { projectionCache: { cachedSnapshot: () => ({ values: { workingDirectory: other } }) } },
+      ),
+      join(main, 'sub'),
+    );
+    // Linked worktree того же проекта заменяет исходный checkout.
+    assert.equal(
+      storedSessionCwd(
+        { id: 's2', cwd: main },
+        { projectionCache: { cachedSnapshot: () => ({ values: { workingDirectory: join(wt, 'sub') } }) } },
+      ).toLowerCase(),
+      realpathSync.native(wt).toLowerCase(),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('при броске describeWorkspace строки серверов сохраняются через fallback workspace', async () => {
+  let receivedWorkspace;
+  const ports = readOnlyPorts({
+    describeWorkspace: () => {
+      throw new Error('edt state unreadable');
+    },
+    liveServerRows: (_agent, _alive, workspace) => {
+      receivedWorkspace = workspace;
+      return [{ name: 'bsl', configured: true, state: 'mounted', scope: 'session', tools: 10 }];
+    },
+  });
+  const status = await readProjectStatus({ workspaceId: 'w1', sessionId: 's1' }, ports);
+  assert.deepEqual(receivedWorkspace, { state: 'error', reason: 'read-failed' });
+  assert.equal(status.servers.length, 1);
+  assert.equal(status.servers[0].name, 'bsl');
 });

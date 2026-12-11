@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
-    var __css = "/* Панель состояния 1С: только токены темы DSH, без собственной палитры. */\n\n.edt-page {\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  padding: 16px 20px 32px;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-sm-13, 13px/1.5 system-ui, sans-serif);\n}\n\n.edt-page__header {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 12px;\n  align-items: start;\n  justify-content: space-between;\n}\n\n.edt-page__title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n}\n\n.edt-page__intro,\n.edt-page__footnote {\n  margin: 4px 0 0;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-page__footnote {\n  border-top: 1px solid var(--dsw-alias-border-l2);\n  padding-top: 10px;\n}\n\n.edt-page__actions {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n\n.edt-page__updated {\n  color: var(--dsw-alias-label-tertiary);\n  font-variant-numeric: tabular-nums;\n}\n\n.edt-button {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n  padding: 4px 10px;\n  font: inherit;\n}\n\n.edt-button:hover {\n  background: var(--dsw-alias-interactive-bg-hover);\n}\n\n.edt-button:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-button:disabled {\n  cursor: default;\n  opacity: 0.55;\n}\n\n.edt-picker {\n  display: grid;\n  gap: 10px;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n}\n\n/* Правая колонка: панель следует за чатом, селекторы не нужны. */\n.edt-page__follow {\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-page__follow::before {\n  content: '·';\n  margin-inline-end: 6px;\n  opacity: 0.5;\n}\n\n/* Кнопка входа в левой навигации: иконка в строку списка. */\n.edt-launch {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  padding: 0;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n}\n\n.edt-launch:hover:not(:disabled) {\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);\n}\n\n.edt-launch:disabled {\n  opacity: 0.4;\n  cursor: default;\n}\n\n.edt-launch:focus-visible {\n  outline: 2px solid var(--dsw-alias-border-focus);\n  outline-offset: 2px;\n}\n\n.edt-picker__field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.edt-picker__label {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-picker__empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-select {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-1);\n  color: var(--dsw-alias-label-primary);\n  padding: 5px 8px;\n  font: inherit;\n  min-width: 0;\n}\n\n.edt-select:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-section {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 12px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  background: var(--dsw-alias-bg-layer-1);\n}\n\n.edt-section__title {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary);\n}\n\n.edt-grid {\n  display: grid;\n  gap: 6px 18px;\n  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));\n}\n\n.edt-field {\n  display: flex;\n  gap: 8px;\n  align-items: baseline;\n  min-width: 0;\n}\n\n.edt-field__label {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n}\n\n.edt-field__value {\n  color: var(--dsw-alias-label-primary);\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.edt-field__value--mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n  font-size: 0.95em;\n}\n\n.edt-field__value--empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-badges {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n.edt-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 999px;\n  padding: 2px 9px;\n  background: var(--dsw-alias-bg-layer-2);\n  white-space: nowrap;\n}\n\n.edt-badge__mark {\n  font-size: 0.8em;\n  line-height: 1;\n}\n\n.edt-badge--success .edt-badge__mark {\n  color: var(--dsw-alias-state-success-primary);\n}\n\n.edt-badge--warn .edt-badge__mark {\n  color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-badge--error .edt-badge__mark {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-badge--idle .edt-badge__mark {\n  color: var(--dsw-alias-state-idle-primary);\n}\n\n.edt-note {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 10px 12px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-note--error {\n  border-color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-note--warn {\n  border-color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-note__title {\n  margin: 0;\n  color: var(--dsw-alias-label-primary);\n  font-weight: 600;\n}\n\n.edt-note__hint {\n  margin: 4px 0 0;\n}\n\n.edt-details summary {\n  cursor: pointer;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-details[open] summary {\n  margin-bottom: 8px;\n}\n\n.edt-list {\n  margin: 0;\n  padding-left: 18px;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-list__item--error {\n  color: var(--dsw-alias-label-error);\n}\n\n.edt-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.95em;\n}\n\n.edt-table th,\n.edt-table td {\n  text-align: left;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--dsw-alias-border-l2);\n  vertical-align: top;\n}\n\n.edt-table thead th {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 500;\n}\n\n.edt-table__name {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__muted {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-table__mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__error {\n  display: block;\n  color: var(--dsw-alias-label-error);\n  margin-top: 2px;\n  overflow-wrap: anywhere;\n}\n\n@container (max-width: 520px) {\n  .edt-page {\n    padding: 12px 12px 24px;\n  }\n\n  .edt-grid {\n    grid-template-columns: 1fr;\n  }\n\n  .edt-table {\n    display: block;\n    overflow-x: auto;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .edt-page * {\n    transition: none !important;\n  }\n}\n";
+    var __css = "/* Панель состояния 1С: только токены темы DSH, без собственной палитры. */\n\n.edt-page {\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  padding: 16px 20px 32px;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-sm-13, 13px/1.5 system-ui, sans-serif);\n}\n\n.edt-page__header {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 12px;\n  align-items: start;\n  justify-content: space-between;\n}\n\n.edt-page__title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n}\n\n.edt-page__intro,\n.edt-page__footnote {\n  margin: 4px 0 0;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-page__footnote {\n  border-top: 1px solid var(--dsw-alias-border-l2);\n  padding-top: 10px;\n}\n\n.edt-page__actions {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n\n.edt-page__updated {\n  color: var(--dsw-alias-label-tertiary);\n  font-variant-numeric: tabular-nums;\n}\n\n.edt-button {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n  padding: 4px 10px;\n  font: inherit;\n}\n\n.edt-button:hover {\n  background: var(--dsw-alias-interactive-bg-hover);\n}\n\n.edt-button:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-button:disabled {\n  cursor: default;\n  opacity: 0.55;\n}\n\n.edt-picker {\n  display: grid;\n  gap: 10px;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n}\n\n/* Правая колонка: панель следует за чатом, селекторы не нужны. */\n.edt-page__follow {\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-page__follow::before {\n  content: '·';\n  margin-inline-end: 6px;\n  opacity: 0.5;\n}\n\n/* Кнопка входа в левой навигации: иконка в строку списка. */\n.edt-launch {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  padding: 0;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n}\n\n.edt-launch:hover:not(:disabled) {\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);\n}\n\n.edt-launch:disabled {\n  opacity: 0.4;\n  cursor: default;\n}\n\n.edt-launch:focus-visible {\n  outline: 2px solid var(--dsw-alias-border-focus);\n  outline-offset: 2px;\n}\n\n.edt-picker__field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.edt-picker__label {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-picker__empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-select {\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 6px;\n  background: var(--dsw-alias-bg-layer-1);\n  color: var(--dsw-alias-label-primary);\n  padding: 5px 8px;\n  font: inherit;\n  min-width: 0;\n}\n\n.edt-select:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: 1px;\n}\n\n.edt-section {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 12px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  background: var(--dsw-alias-bg-layer-1);\n}\n\n.edt-section__title {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary);\n}\n\n.edt-grid {\n  display: grid;\n  gap: 6px 18px;\n  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));\n}\n\n.edt-field {\n  display: flex;\n  gap: 8px;\n  align-items: baseline;\n  min-width: 0;\n}\n\n.edt-field__label {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n}\n\n.edt-field__value {\n  color: var(--dsw-alias-label-primary);\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.edt-field__value--mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n  font-size: 0.95em;\n}\n\n.edt-field__value--empty {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-badges {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n.edt-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 1px solid var(--dsw-alias-border-l3);\n  border-radius: 999px;\n  padding: 2px 9px;\n  background: var(--dsw-alias-bg-layer-2);\n  white-space: nowrap;\n}\n\n.edt-badge__mark {\n  font-size: 0.8em;\n  line-height: 1;\n}\n\n.edt-badge--success .edt-badge__mark {\n  color: var(--dsw-alias-state-success-primary);\n}\n\n.edt-badge--warn .edt-badge__mark {\n  color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-badge--error .edt-badge__mark {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-badge--idle .edt-badge__mark {\n  color: var(--dsw-alias-state-idle-primary);\n}\n\n.edt-note {\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 8px;\n  padding: 10px 12px;\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-note--error {\n  border-color: var(--dsw-alias-state-error-primary);\n}\n\n.edt-note--warn {\n  border-color: var(--dsw-alias-state-warn-primary);\n}\n\n.edt-note__title {\n  margin: 0;\n  color: var(--dsw-alias-label-primary);\n  font-weight: 600;\n}\n\n.edt-note__hint {\n  margin: 4px 0 0;\n}\n\n.edt-details summary {\n  cursor: pointer;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-details[open] summary {\n  margin-bottom: 8px;\n}\n\n.edt-list {\n  margin: 0;\n  padding-left: 18px;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-list__item--error {\n  color: var(--dsw-alias-label-error);\n}\n\n.edt-list__item--warning {\n  color: var(--dsw-alias-label-warning, var(--dsw-alias-label-secondary));\n}\n\n.edt-list__item--info {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.edt-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.95em;\n}\n\n.edt-table th,\n.edt-table td {\n  text-align: left;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--dsw-alias-border-l2);\n  vertical-align: top;\n}\n\n.edt-table thead th {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 500;\n}\n\n.edt-table__name {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__muted {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.edt-table__mono {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n}\n\n.edt-table__error {\n  display: block;\n  color: var(--dsw-alias-label-error);\n  margin-top: 2px;\n  overflow-wrap: anywhere;\n}\n\n@container (max-width: 520px) {\n  .edt-page {\n    padding: 12px 12px 24px;\n  }\n\n  .edt-grid {\n    grid-template-columns: 1fr;\n  }\n\n  .edt-table {\n    display: block;\n    overflow-x: auto;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .edt-page * {\n    transition: none !important;\n  }\n}\n";
     var __styleId = "dsh-edt-projects-panel";
     function __installPanelStyle() {
       if (typeof document === "undefined") return;
@@ -197,14 +197,37 @@ window.__ModuleLoader__.load({
     		return this.projection.value;
     	}
     };
-    // packages/dsh-edt-projects/client/contract.js
-    const requestSchema = () => zod.z.object({
+    // packages/dsh-edt-projects/client/status-schema.js
+    /** Namespace Remote-контракта панели. */
+    const EDT_STATUS_NAMESPACE = "edtStatus";
+    /** Пакет-владелец контракта (совпадает с name в package.json бандла). */
+    const EDT_STATUS_PACKAGE = "dsh-edt-projects";
+    /** Состояния живости процесса EDT. */
+    const PROCESS_STATES = [
+    	"alive",
+    	"not-running",
+    	"unknown"
+    ];
+    /** Состояния ответа HTTP-пробы `/health`. */
+    const HEALTH_STATES = [
+    	"ready",
+    	"not-ready",
+    	"unknown"
+    ];
+    /** Виды маршрута проекта. */
+    const ROUTE_KINDS = [
+    	"main-checkout",
+    	"linked-worktree",
+    	"no-repository"
+    ];
+    const requestSchema = () => zod.z.strictObject({
     	workspaceId: zod.z.string().min(1),
     	sessionId: zod.z.string().min(1)
     });
     const diagnosticSchema = () => zod.z.object({
     	source: zod.z.string(),
     	kind: zod.z.string(),
+    	code: zod.z.string().optional(),
     	message: zod.z.string()
     });
     const importSchema = () => zod.z.object({
@@ -246,11 +269,7 @@ window.__ModuleLoader__.load({
     		inherited: zod.z.boolean()
     	}),
     	route: zod.z.object({
-    		kind: zod.z.enum([
-    			"main-checkout",
-    			"linked-worktree",
-    			"no-repository"
-    		]),
+    		kind: zod.z.enum(ROUTE_KINDS),
     		cwd: zod.z.string().optional(),
     		root: zod.z.string().optional(),
     		mainRoot: zod.z.string().optional(),
@@ -263,16 +282,9 @@ window.__ModuleLoader__.load({
     		}))
     	}),
     	edt: zod.z.object({
-    		process: zod.z.enum([
-    			"alive",
-    			"not-running",
-    			"unknown"
-    		]),
-    		health: zod.z.enum([
-    			"ready",
-    			"not-ready",
-    			"unknown"
-    		]),
+    		process: zod.z.enum(PROCESS_STATES),
+    		health: zod.z.enum(HEALTH_STATES),
+    		markerReady: zod.z.boolean().optional(),
     		phase: zod.z.string().optional(),
     		since: zod.z.string().optional(),
     		updated: zod.z.string().optional(),
@@ -300,61 +312,75 @@ window.__ModuleLoader__.load({
     		connection: zod.z.string().optional(),
     		error: zod.z.string().optional()
     	})),
-    	diagnostics: zod.z.array(diagnosticSchema()),
-    	capabilities: zod.z.object({ commands: zod.z.array(zod.z.string()) })
+    	diagnostics: zod.z.array(diagnosticSchema())
     });
-    const frameSchema = () => zod.z.union([
-    	zod.z.object({
-    		type: zod.z.literal("baseline"),
-    		status: statusSchema()
-    	}),
-    	zod.z.object({
-    		type: zod.z.literal("changed"),
-    		status: statusSchema()
-    	}),
-    	zod.z.object({
-    		type: zod.z.literal("reset"),
-    		status: statusSchema()
-    	})
-    ]);
-    const codec = (typeSymbol, create) => ({
-    	mode: "strict",
-    	typeSymbol,
-    	create
-    });
-    const PACKAGE = "dsh-edt-projects";
-    const NAMESPACE = "edtStatus";
-    const requestCodec = (endpoint) => codec(`${PACKAGE}#${NAMESPACE}/${endpoint}:request`, requestSchema);
+    const frameSchema = () => zod.z.union([zod.z.object({
+    	type: zod.z.literal("baseline"),
+    	status: statusSchema()
+    }), zod.z.object({
+    	type: zod.z.literal("changed"),
+    	status: statusSchema()
+    })]);
+    /** Безопасная проекция zod-схемы в JSON Schema для потребителей Remote. */
+    function toJsonSchema(schema) {
+    	try {
+    		return zod.z.toJSONSchema(schema, { io: "input" });
+    	} catch {
+    		return;
+    	}
+    }
+    /**
+    * Один строгий кодек для значения, реально проверяемого на границе.
+    * @param typeSymbol - символ типа в реестре Typert.
+    * @param create - фабрика zod-схемы.
+    * @param description - описание значения для потребителей.
+    */
+    const strictCodec = (typeSymbol, create, description) => {
+    	const jsonSchema = toJsonSchema(create());
+    	return {
+    		mode: "strict",
+    		typeSymbol,
+    		create,
+    		...description === void 0 ? {} : { description },
+    		...jsonSchema === void 0 ? { jsonSchemaError: `JSON Schema is not available for ${typeSymbol}` } : { jsonSchema }
+    	};
+    };
+    /**
+    * Параметр `request` для методов `edtStatus/read` и `edtStatus/follow`.
+    * Обычный и strict-режимы используют один строгий объектный парсер, поэтому
+    * `input({ strict: true })` и `jsonSchema` всегда доступны потребителю.
+    */
+    const requestParameter = (endpoint, description) => {
+    	const typeSymbol = `${EDT_STATUS_PACKAGE}#${EDT_STATUS_NAMESPACE}/${endpoint}:request`;
+    	const codec = strictCodec(typeSymbol, requestSchema, description);
+    	return {
+    		name: "request",
+    		wire: "request",
+    		source: "json",
+    		codec,
+    		strictCodec: codec
+    	};
+    };
     /** Контракт для ctx.remote.$mount(); экспорт по умолчанию — требование загрузчика. */
     const TYPERT_REMOTE = createTypertRemoteInfo({
-    	package: PACKAGE,
+    	package: EDT_STATUS_PACKAGE,
     	methods: {
-    		[`${NAMESPACE}/read`]: {
+    		[`${EDT_STATUS_NAMESPACE}/read`]: {
     			service: "edtStatus",
     			description: "Read the 1C project status for one Workspace Session.",
     			invocation: { kind: "direct" },
-    			parameters: [{
-    				name: "request",
-    				wire: "request",
-    				source: "json",
-    				codec: requestCodec("read")
-    			}],
+    			parameters: [requestParameter("read", "Workspace and Session to read.")],
     			cancellation: { parameter: "signal" },
-    			result: codec(`${PACKAGE}#${NAMESPACE}/read:result`, statusSchema)
+    			result: strictCodec(`${EDT_STATUS_PACKAGE}#${EDT_STATUS_NAMESPACE}/read:result`, statusSchema)
     		},
-    		[`${NAMESPACE}/follow`]: {
+    		[`${EDT_STATUS_NAMESPACE}/follow`]: {
     			service: "edtStatus",
     			description: "Follow the 1C project status while the panel is visible.",
     			mode: "stream",
     			invocation: { kind: "direct" },
-    			parameters: [{
-    				name: "request",
-    				wire: "request",
-    				source: "json",
-    				codec: requestCodec("follow")
-    			}],
+    			parameters: [requestParameter("follow", "Workspace and Session to follow.")],
     			cancellation: { parameter: "signal" },
-    			result: codec(`${PACKAGE}#${NAMESPACE}/follow:result`, frameSchema)
+    			result: strictCodec(`${EDT_STATUS_PACKAGE}#${EDT_STATUS_NAMESPACE}/follow:result`, frameSchema)
     		}
     	}
     }, zod.z);
@@ -367,11 +393,15 @@ window.__ModuleLoader__.load({
     function failureMessage(error) {
     	if (error === void 0 || error === null) return "Неизвестная ошибка";
     	if (typeof error === "string") return error;
-    	if (typeof error === "object" && typeof error.message === "string" && error.message !== "") return `${typeof error.code === "string" ? `${error.code}: ` : ""}${error.message}`;
+    	if (typeof error === "object" && typeof error.message === "string" && error.message !== "") {
+    		const code = typeof error.code === "string" ? error.code : "";
+    		if (code === "" || error.message.startsWith(`${code}:`)) return error.message;
+    		return `${code}: ${error.message}`;
+    	}
     	return String(error);
     }
     /**
-    * Превращает RemoteFailure в Error, сохраняя код.
+    * Превращает RemoteFailure в Error, сохраняя код отдельно от текста.
     *
     * `RemoteFailure` — обычный объект `{ code, message }`, и бросить его напрямую
     * значит потерять код при любом `String(error)`.
@@ -380,7 +410,7 @@ window.__ModuleLoader__.load({
     function asRemoteError(failure) {
     	const code = typeof failure?.code === "string" ? failure.code : "gateway/internal";
     	const message = typeof failure?.message === "string" ? failure.message : "Remote call failed";
-    	const error = /* @__PURE__ */ new Error(`${code}: ${message}`);
+    	const error = new Error(code === "" ? message : `${code}: ${message}`);
     	error.name = "RemoteFailure";
     	error.code = code;
     	error.details = failure?.details;
@@ -467,16 +497,30 @@ window.__ModuleLoader__.load({
     	const [status, setStatus] = (0, react.useState)(void 0);
     	const [error, setError] = (0, react.useState)(void 0);
     	const [loading, setLoading] = (0, react.useState)(false);
-    	const generations = (0, react.useRef)(createGenerationControl());
+    	const streamGeneration = (0, react.useRef)(createGenerationControl());
+    	const readGeneration = (0, react.useRef)(createGenerationControl());
     	const userChose = (0, react.useRef)(false);
+    	const stopAll = (0, react.useCallback)(() => {
+    		streamGeneration.current.stop();
+    		readGeneration.current.stop();
+    	}, []);
     	(0, react.useEffect)(() => {
     		if (userChose.current || initialTarget === void 0) return;
-    		setTarget((current) => current?.workspaceId === initialTarget.workspaceId && current?.sessionId === initialTarget.sessionId ? current : initialTarget);
-    	}, [initialTarget?.workspaceId, initialTarget?.sessionId]);
-    	/** Перечитывает снимок один раз (кнопка «Обновить»). */
+    		if (target?.workspaceId === initialTarget.workspaceId && target?.sessionId === initialTarget.sessionId) return;
+    		stopAll();
+    		setStatus(void 0);
+    		setError(void 0);
+    		setLoading(false);
+    		setTarget(initialTarget);
+    	}, [
+    		initialTarget?.workspaceId,
+    		initialTarget?.sessionId,
+    		stopAll
+    	]);
+    	/** Перечитывает снимок один раз (кнопка «Обновить»), не отменяя подписку. */
     	const refresh = (0, react.useCallback)(async () => {
     		if (target === void 0 || target.sessionId === "") return;
-    		const control = generations.current;
+    		const control = readGeneration.current;
     		const request = control.begin();
     		setLoading(true);
     		try {
@@ -484,24 +528,28 @@ window.__ModuleLoader__.load({
     			if (!control.accepts(request)) return;
     			setStatus(next);
     			setError(void 0);
+    			setLoading(false);
     		} catch (reason) {
     			if (!control.accepts(request)) return;
     			setError(failureMessage(reason));
-    		} finally {
-    			if (control.accepts(request)) setLoading(false);
+    			setLoading(false);
     		}
     	}, [api, target]);
     	(0, react.useEffect)(() => {
-    		if (!active || target === void 0 || target.sessionId === "") return void 0;
-    		const control = generations.current;
+    		if (!active || target === void 0 || target.sessionId === "") {
+    			setLoading(false);
+    			return;
+    		}
+    		const control = streamGeneration.current;
     		const request = control.begin();
     		let handle;
     		let fallback;
     		let disposed = false;
     		const apply = (next) => {
-    			if (disposed || !control.accepts(request)) return;
+    			if (disposed || request.signal.aborted) return;
     			setStatus(next);
     			setError(void 0);
+    			setLoading(false);
     		};
     		setLoading(true);
     		(async () => {
@@ -514,14 +562,17 @@ window.__ModuleLoader__.load({
     			} catch (reason) {
     				if (disposed || request.signal.aborted) return;
     				setError(failureMessage(reason));
+    				setLoading(false);
     				fallback = setInterval(() => {
-    					const poll = generations.current.begin();
+    					const pollControl = readGeneration.current;
+    					const poll = pollControl.begin();
     					api.read(target, poll.signal).then((next) => {
-    						if (generations.current.accepts(poll)) apply(next);
+    						if (disposed || !pollControl.accepts(poll)) return;
+    						setStatus(next);
+    						setError(void 0);
+    						setLoading(false);
     					}).catch(() => {});
     				}, FALLBACK_POLL_MS);
-    			} finally {
-    				if (!disposed && control.accepts(request)) setLoading(false);
     			}
     		})();
     		return () => {
@@ -536,9 +587,7 @@ window.__ModuleLoader__.load({
     		target?.workspaceId,
     		target?.sessionId
     	]);
-    	(0, react.useEffect)(() => () => {
-    		generations.current.stop();
-    	}, []);
+    	(0, react.useEffect)(() => stopAll, [stopAll]);
     	return {
     		target,
     		status,
@@ -547,31 +596,32 @@ window.__ModuleLoader__.load({
     		refresh,
     		selectTarget: (0, react.useCallback)((next) => {
     			userChose.current = true;
-    			generations.current.stop();
+    			stopAll();
     			setStatus(void 0);
     			setError(void 0);
+    			setLoading(false);
     			setTarget(next);
-    		}, [])
+    		}, [stopAll])
     	};
     }
     // packages/dsh-edt-projects/client/presentation.js
     /** Соответствие «код состояния процесса → ключ локали». */
     const PROCESS_KEYS = {
-    	alive: "processAlive",
-    	"not-running": "processNotRunning",
-    	unknown: "processUnknown"
+    	[PROCESS_STATES[0]]: "processAlive",
+    	[PROCESS_STATES[1]]: "processNotRunning",
+    	[PROCESS_STATES[2]]: "processUnknown"
     };
     /** Соответствие «готовность → ключ локали». */
     const HEALTH_KEYS = {
-    	ready: "healthReady",
-    	"not-ready": "healthNotReady",
-    	unknown: "healthUnknown"
+    	[HEALTH_STATES[0]]: "healthReady",
+    	[HEALTH_STATES[1]]: "healthNotReady",
+    	[HEALTH_STATES[2]]: "healthUnknown"
     };
     /** Ключ локали для вида маршрута. */
     const ROUTE_KEY = {
-    	"main-checkout": "routeMain",
-    	"linked-worktree": "routeWorktree",
-    	"no-repository": "routeNone"
+    	[ROUTE_KINDS[0]]: "routeMain",
+    	[ROUTE_KINDS[1]]: "routeWorktree",
+    	[ROUTE_KINDS[2]]: "routeNone"
     };
     /** Ключ локали для причины включённости. */
     const REASON_KEY = {
@@ -810,7 +860,10 @@ window.__ModuleLoader__.load({
     	}, t("retry"))) : null, error !== void 0 && status !== void 0 ? h$2("div", {
     		className: "edt-note edt-note--warn",
     		role: "status"
-    	}, h$2("p", { className: "edt-note__title" }, t("stale")), h$2("p", { className: "edt-note__hint" }, error)) : null, target === void 0 || target.sessionId === "" ? h$2(EmptyNote, { title: t("noSelection") }) : null, status === void 0 ? null : h$2(react.default.Fragment, null, h$2(Section, { title: t("sectionProject") }, h$2("div", { className: "edt-grid" }, h$2(Field, {
+    	}, h$2("p", { className: "edt-note__title" }, t("stale")), h$2("p", { className: "edt-note__hint" }, error)) : null, status?.route?.workspace?.status === "stale" ? h$2(EmptyNote, {
+    		title: t("staleEdt"),
+    		hint: t("staleEdtHint")
+    	}) : null, target === void 0 || target.sessionId === "" ? h$2(EmptyNote, { title: t("noSelection") }) : null, status === void 0 ? null : h$2(react.default.Fragment, null, h$2(Section, { title: t("sectionProject") }, h$2("div", { className: "edt-grid" }, h$2(Field, {
     		label: t("workspaceLabel"),
     		value: status.workspace.title ?? status.workspace.id
     	}), h$2(Field, {
@@ -897,7 +950,7 @@ window.__ModuleLoader__.load({
     	})), status.diagnostics.length === 0 ? null : h$2(Section, { title: t("sectionDiagnostics") }, h$2("ul", { className: "edt-list" }, status.diagnostics.map((item, index) => h$2("li", {
     		key: index,
     		className: `edt-list__item edt-list__item--${item.kind}`
-    	}, item.message)))), h$2("p", { className: "edt-page__footnote" }, t("capabilitiesNote"))));
+    	}, item.code === "no-live-agent" ? `${t("noAgent")}: ${t("noAgentHint")}` : item.message)))), h$2("p", { className: "edt-page__footnote" }, t("capabilitiesNote"))));
     }
     // packages/dsh-edt-projects/client/components/EdtStatusIcon.jsx
     const h$1 = react.default.createElement;
@@ -949,6 +1002,8 @@ window.__ModuleLoader__.load({
     	retry: "Retry",
     	lastUpdated: "Updated",
     	stale: "Data may be stale",
+    	staleEdt: "EDT process is not running",
+    	staleEdtHint: "A ready marker is still on disk, but the recorded EDT process has exited.",
     	pluginsOff: "The 1C plugin is off for this project",
     	pluginsOffHint: "Add .dsh-1c.json to the project or enable it in the projects list.",
     	noWorktree: "No EDT workspace for this route",
@@ -999,8 +1054,6 @@ window.__ModuleLoader__.load({
     	serverTransport: "Transport",
     	serverTools: "Tools",
     	serverConnection: "Connection",
-    	serverError: "Last error",
-    	configured: "configured",
     	notConfigured: "not configured",
     	processAlive: "running",
     	processNotRunning: "not running",
@@ -1039,6 +1092,8 @@ window.__ModuleLoader__.load({
     	retry: "Повторить",
     	lastUpdated: "Обновлено",
     	stale: "Данные могут быть устаревшими",
+    	staleEdt: "Процесс EDT не запущен",
+    	staleEdtHint: "Маркер готовности ещё остался на диске, но записанный процесс EDT завершился.",
     	pluginsOff: "Плагин 1С для этого проекта выключен",
     	pluginsOffHint: "Добавьте .dsh-1c.json в проект или включите путь в списке projects.",
     	noWorktree: "Для этого маршрута нет EDT-workspace",
@@ -1089,8 +1144,6 @@ window.__ModuleLoader__.load({
     	serverTransport: "Транспорт",
     	serverTools: "Инструменты",
     	serverConnection: "Соединение",
-    	serverError: "Последняя ошибка",
-    	configured: "настроен",
     	notConfigured: "не настроен",
     	processAlive: "запущен",
     	processNotRunning: "не запущен",
@@ -1311,13 +1364,14 @@ window.__ModuleLoader__.load({
     * выбирает сессию вручную, переключение чата перерисовывает панель.
     */
     function EdtStatusPanel(props) {
-    	const { t: translate, sessionId, remote, useSessions, useWorkspaces } = props;
+    	const { t: translate, sessionId, remote, useSessions, useWorkspaces, hooks } = props;
     	const translator = createTranslator(translate ?? ((key) => key));
+    	const active = (typeof hooks?.tabInfo === "function" ? hooks.tabInfo() : void 0)?.tab?.visible ?? true;
     	const sessions = useSessions((state) => state);
     	const workspaces = useWorkspaces((state) => state);
     	const state = useProjectStatus({
     		remote,
-    		active: true,
+    		active,
     		initialTarget: react.default.useMemo(() => {
     			const inCurrent = currentTarget(sessions, workspaces);
     			if (inCurrent?.sessionId === sessionId) return inCurrent;
@@ -1344,14 +1398,13 @@ window.__ModuleLoader__.load({
     	]);
     	return h(EdtStatusPage, {
     		t: translator,
-    		compact: true,
+    		compact: false,
     		status: state.status,
     		error: state.error,
     		loading: state.loading,
     		target: state.target,
     		workspaces: workspaceOptions,
     		sessions: sessionOptions.items,
-    		sessionsPhase: sessionOptions.phase,
     		onRefresh: state.refresh,
     		onSelectTarget: state.selectTarget
     	});

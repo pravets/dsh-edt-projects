@@ -13,14 +13,15 @@ export function failureMessage(error) {
   if (error === undefined || error === null) return 'Неизвестная ошибка';
   if (typeof error === 'string') return error;
   if (typeof error === 'object' && typeof error.message === 'string' && error.message !== '') {
-    const code = typeof error.code === 'string' ? `${error.code}: ` : '';
-    return `${code}${error.message}`;
+    const code = typeof error.code === 'string' ? error.code : '';
+    if (code === '' || error.message.startsWith(`${code}:`)) return error.message;
+    return `${code}: ${error.message}`;
   }
   return String(error);
 }
 
 /**
- * Превращает RemoteFailure в Error, сохраняя код.
+ * Превращает RemoteFailure в Error, сохраняя код отдельно от текста.
  *
  * `RemoteFailure` — обычный объект `{ code, message }`, и бросить его напрямую
  * значит потерять код при любом `String(error)`.
@@ -29,7 +30,7 @@ export function failureMessage(error) {
 export function asRemoteError(failure) {
   const code = typeof failure?.code === 'string' ? failure.code : 'gateway/internal';
   const message = typeof failure?.message === 'string' ? failure.message : 'Remote call failed';
-  const error = new Error(`${code}: ${message}`);
+  const error = new Error(code === '' ? message : `${code}: ${message}`);
   error.name = 'RemoteFailure';
   error.code = code;
   error.details = failure?.details;

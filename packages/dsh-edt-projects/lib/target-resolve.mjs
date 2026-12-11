@@ -10,6 +10,8 @@
 // Отсутствие живого агента — нормальное состояние, а не ошибка: панель
 // показывает его явно и продолжает читать файлы окружения.
 
+import { resolveContextCwd } from './repo.mjs';
+
 /** Ошибка выбора цели: панель показывает её как «проект не найден», не падая. */
 export class TargetError extends Error {
   /**
@@ -28,23 +30,27 @@ export class TargetError extends Error {
  *
  * Кэш проекций — fold-ярлык, а не авторитет: значение может отставать, но не
  * бывает из чужого лога. Тело лога не читается, поэтому холодная сессия не
- * активируется.
+ * активируется. Исходный `header.cwd` и рабочий каталог из кэша сводятся тем
+ * же `resolveContextCwd`, что и у живого агента: `cd` в чужой репозиторий
+ * проект не переключает, а linked worktree того же проекта — переключает.
  * @returns каталог или undefined, если источников нет.
  */
 export function storedSessionCwd(header, deps = {}) {
   if (header === undefined || header === null) return undefined;
+  let work;
   const cache = deps.projectionCache;
   if (cache !== undefined && typeof cache.cachedSnapshot === 'function') {
     try {
       const block = cache.cachedSnapshot(header, ['workingDirectory']);
       const value = block?.values?.workingDirectory;
-      if (typeof value === 'string' && value !== '') return value;
+      if (typeof value === 'string' && value !== '') work = value;
     } catch {
       // Битый кэш — не повод падать: остаётся заголовок сессии.
     }
   }
-  const fromHeader = header.cwd;
-  return typeof fromHeader === 'string' && fromHeader !== '' ? fromHeader : undefined;
+  const origin = typeof header.cwd === 'string' && header.cwd !== '' ? header.cwd : undefined;
+  if (origin === undefined && work === undefined) return undefined;
+  return resolveContextCwd({ origin, work });
 }
 
 /**
@@ -85,15 +91,16 @@ export async function resolvePanelTarget(request, deps = {}) {
     };
   }
 
-  // Живого агента нет: читаем только сохранённый заголовок.
+  // Живого агента нет: читаем только сохранённый заголовок. `stat` в DSH
+  // читает лишь header артефакта и fs.stat, не открывая и не возобновляя сессию.
   let header;
   try {
-    header = await deps.sessionPersistence?.stat?.(sessionId);
+    header = await deps.sessionPersistence?.stat?.(sessionId, { signal: deps.signal });
   } catch {
     header = undefined;
   }
   const storedHeader = header?.header ?? header;
-  const cwd = storedSessionCwd(storedHeader, deps) ?? storedHeader?.cwd;
+  const cwd = storedSessionCwd(storedHeader, deps);
   if (typeof cwd !== 'string' || cwd === '') {
     throw new TargetError('session-unavailable', `Сессия ${sessionId} не имеет сохранённого каталога`);
   }

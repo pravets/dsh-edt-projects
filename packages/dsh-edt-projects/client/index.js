@@ -114,7 +114,8 @@ function registerUi(ctx, root) {
   );
 
   // Тело вкладки: scope session, поэтому sessionId приходит в props и панель
-  // всегда показывает тот чат, чью вкладку рисует.
+  // всегда показывает тот чат, чью вкладку рисует. `hooks.tabInfo` даёт живую
+  // видимость вкладки (`tab.visible`): скрытая панель не держит поток и таймеры.
   ctx.slots.inject('sidebar.right.pane.tab', () =>
     ctx.slots.register(
       {
@@ -188,8 +189,10 @@ function useMountedSession(ctx) {
  * выбирает сессию вручную, переключение чата перерисовывает панель.
  */
 function EdtStatusPanel(props) {
-  const { t: translate, sessionId, remote, useSessions, useWorkspaces } = props;
+  const { t: translate, sessionId, remote, useSessions, useWorkspaces, hooks } = props;
   const translator = createTranslator(translate ?? ((key) => key));
+  const tabInfo = typeof hooks?.tabInfo === 'function' ? hooks.tabInfo() : undefined;
+  const active = tabInfo?.tab?.visible ?? true;
 
   // Начальная цель — сессия этой вкладки, если её Workspace известен.
   const sessions = useSessions((state) => state);
@@ -203,7 +206,7 @@ function EdtStatusPanel(props) {
 
   const state = useProjectStatus({
     remote,
-    active: true,
+    active,
     initialTarget: target,
   });
 
@@ -218,14 +221,13 @@ function EdtStatusPanel(props) {
 
   return h(EdtStatusPage, {
     t: translator,
-    compact: true,
+    compact: false,
     status: state.status,
     error: state.error,
     loading: state.loading,
     target: state.target,
     workspaces: workspaceOptions,
     sessions: sessionOptions.items,
-    sessionsPhase: sessionOptions.phase,
     onRefresh: state.refresh,
     onSelectTarget: state.selectTarget,
   });

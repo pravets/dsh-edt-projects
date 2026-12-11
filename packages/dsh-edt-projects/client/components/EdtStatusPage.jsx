@@ -209,6 +209,11 @@ export function EdtStatusPage(props) {
         )
       : null,
 
+    // Устаревшие данные EDT: ready-маркер есть, но процесс уже не запущен.
+    status?.route?.workspace?.status === 'stale'
+      ? h(EmptyNote, { title: t('staleEdt'), hint: t('staleEdtHint') })
+      : null,
+
     target === undefined || target.sessionId === '' ? h(EmptyNote, { title: t('noSelection') }) : null,
 
     status === undefined
@@ -355,7 +360,13 @@ export function EdtStatusPage(props) {
                   'ul',
                   { className: 'edt-list' },
                   status.diagnostics.map((item, index) =>
-                    h('li', { key: index, className: `edt-list__item edt-list__item--${item.kind}` }, item.message),
+                    h(
+                      'li',
+                      { key: index, className: `edt-list__item edt-list__item--${item.kind}` },
+                      item.code === 'no-live-agent'
+                        ? `${t('noAgent')}: ${t('noAgentHint')}`
+                        : item.message,
+                    ),
                   ),
                 ),
               ),

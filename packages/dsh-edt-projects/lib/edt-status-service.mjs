@@ -66,11 +66,14 @@ export class EdtStatusService extends Service {
    * Сам поток не читает файлы по таймеру: он ждёт событие поставщика. Если
    * поставщик событий не дал (ошибка чтения, нет наблюдателя), генерация
    * завершается — клиент остаётся с последним снимком и кнопкой «Обновить».
+   * Promise ближайшего события захватывается ДО чтения снимка, чтобы изменение,
+   * записанное между кадрами, не потерялось.
    * @param request - `{ workspaceId, sessionId }`.
    * @param signal - отмена поколения.
    * @returns асинхронная последовательность кадров.
    */
   async *follow(request, signal) {
+    signal?.throwIfAborted?.();
     const control = new AbortController();
     const onAbort = () => control.abort();
     signal?.addEventListener?.('abort', onAbort, { once: true });
@@ -78,7 +81,9 @@ export class EdtStatusService extends Service {
 
     const readOnce = async () => {
       try {
-        return await this.provider(request, { signal: control.signal });
+        const status = await this.provider(request, { signal: control.signal });
+        control.signal.throwIfAborted();
+        return status;
       } catch (error) {
         this.log?.warn?.(`edt-status: ${error instanceof Error ? error.message : String(error)}`);
         throw error;
@@ -86,23 +91,39 @@ export class EdtStatusService extends Service {
     };
 
     try {
-      const baseline = await readOnce();
-      yield { type: 'baseline', status: baseline };
-      let previous = baseline;
-      while (!control.signal.aborted) {
-        await waitForEvent(this.provider.changed, control.signal);
-        if (control.signal.aborted) return;
+      let previous;
+      let isBaseline = true;
+      // Promise события захватываем ДО чтения снимка: если notify() случится
+      // во время чтения или пока потребитель обрабатывает кадр, `pending` уже
+      // разрешён и следующее ожидание завершится немедленно. Сразу после
+      // ожидания берём СВЕЖИЙ Promise — так повторный notify() не зацикливает
+      // цикл на уже разрешённом промисе.
+      let pending = readProviderChanged(this.provider);
+      for (;;) {
         let next;
         try {
           next = await readOnce();
         } catch {
-          // Ошибка чтения не рвёт поток: клиент получит её через обновление
-          // снимка при следующем событии, а последний успешный кадр остаётся.
+          if (control.signal.aborted) return;
+          if (pending === undefined) return;
+          await waitForEvent(pending, control.signal);
+          if (control.signal.aborted) return;
+          pending = readProviderChanged(this.provider);
           continue;
         }
-        if (!statusChanged(previous, next)) continue;
+        if (control.signal.aborted) return;
+        const changed = isBaseline || statusChanged(previous, next);
         previous = next;
-        yield { type: 'changed', status: next };
+        if (changed) {
+          const frame = { type: isBaseline ? 'baseline' : 'changed', status: next };
+          isBaseline = false;
+          yield frame;
+          if (control.signal.aborted) return;
+        }
+        if (pending === undefined) return;
+        await waitForEvent(pending, control.signal);
+        if (control.signal.aborted) return;
+        pending = readProviderChanged(this.provider);
       }
     } finally {
       signal?.removeEventListener?.('abort', onAbort);
@@ -119,19 +140,33 @@ export class EdtStatusService extends Service {
 }
 
 /**
+ * Читает актуальный Promise ближайшего изменения у провайдера.
+ *
+ * Вызов через дескриптор на прототипе/объекте гарантирует, что accessor
+ * вызывается заново при каждом ожидании, а не подменяется значением.
+ */
+function readProviderChanged(provider) {
+  const descriptor = Object.getOwnPropertyDescriptor(provider, 'changed');
+  return descriptor !== undefined && typeof descriptor.get === 'function'
+    ? descriptor.get.call(provider)
+    : provider?.changed;
+}
+
+/**
  * Ждёт ближайшего события поставщика или отмены.
- * @param event - Promise события; undefined означает «событий не будет».
+ * @param event - Promise события.
  * @param signal - отмена поколения.
  */
 async function waitForEvent(event, signal) {
   if (signal.aborted) return;
-  if (event === undefined) {
-    // Наблюдателя нет: не крутим пустой цикл, ждём только отмену.
-    await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
-    return;
+  let onAbort;
+  const aborted = new Promise((resolve) => {
+    onAbort = () => resolve();
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    await Promise.race([event, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
   }
-  await Promise.race([
-    event,
-    new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })),
-  ]);
 }

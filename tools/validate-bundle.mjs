@@ -155,6 +155,8 @@ if (manifest) {
     if (/name: "main"/.test(source)) fail(`${clientPath}: панель не должна занимать main`);
     if (!/PANEL_ID/.test(source)) fail(`${clientPath}: нет общего id панели`);
     else if (!/exports\.apply/.test(source)) fail(`${clientPath}: нет apply()`);
+    else if (!/tabInfo/.test(source)) fail(`${clientPath}: видимость вкладки не читается через tabInfo`);
+    else pass(`${clientPath}: вкладка правой колонки с tabInfo`);
   }
 
   // ./remote — дескрипторы для $mount; без них клиент не смонтирует namespace.
@@ -198,6 +200,19 @@ if (manifest) {
     } else {
       pass(`совместимость: DSH ${dshRange}, ${MCP_CLIENT} — peer ${peer} + dev ${dev}`);
     }
+  }
+
+  // zod импортируется на Host в рантайме (`lib/remote.js`, `lib/edt-status-contract.mjs`).
+  // В dependencies он создал бы вторую копию в профиле, поэтому только peer + dev.
+  const ZOD = 'zod';
+  const zodPeer = manifest.peerDependencies?.[ZOD];
+  const zodDev = manifest.devDependencies?.[ZOD];
+  if (manifest.dependencies?.[ZOD] !== undefined) {
+    fail(`package.json: ${ZOD} в dependencies — в профиле появится вторая копия; нужен peer+dev`);
+  } else if (typeof zodPeer !== 'string' || zodPeer === '' || typeof zodDev !== 'string' || zodDev === '') {
+    fail(`package.json: ${ZOD} должен быть в peerDependencies и devDependencies (Host импортирует его в рантайме)`);
+  } else {
+    pass(`зависимость ${ZOD}: peer ${zodPeer} + dev ${zodDev}`);
   }
 
   // npm отклоняет приватный пакет, а без README/LICENSE публикация выходит неполной.

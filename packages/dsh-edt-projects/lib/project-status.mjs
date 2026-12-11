@@ -11,14 +11,9 @@
 // (headers, env, tokens, credential-шаблоны) в снимок не попадает вообще;
 // произвольные сообщения ошибок проходят через sanitizeDiagnostic().
 
-/** Версия схемы снимка: меняется только вместе с формой полей. */
-export const STATUS_SCHEMA_VERSION = 1;
+import { STATUS_SCHEMA_VERSION } from '../client/status-schema.js';
 
-/** Максимальная длина текста диагностики в снимке. */
-const MAX_DIAGNOSTIC_CHARS = 400;
-
-/** Префиксы, которые маскируются в URL query и userinfo. */
-const SECRET_QUERY_KEYS = /^(access_token|token|api[_-]?key|apikey|key|secret|password|sig|signature|auth|authorization|code)$/i;
+export { STATUS_SCHEMA_VERSION };
 
 /**
  * Строгая форма прогресса импорта, которую пишет workspace-run.mjs:
@@ -29,13 +24,19 @@ const IMPORT_DETAIL = /^(\d+)\/(\d+)(?:\s+—\s+(.+))?$/;
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const asText = (value) => (isText(value) ? value.trim() : undefined);
 
+const MAX_DIAGNOSTIC_CHARS = 400;
+
+/** Ключи чувствительных полей, значения которых маскируются в тексте ошибок. */
+const SECRET_FIELD_NAMES =
+  'access[_-]?token|refresh[_-]?token|token|api[_-]?key|apikey|secret|password|authorization|auth';
+
 /**
  * Убирает из строки секреты и обрезает длину.
  *
- * Маскируются: bearer/basic-схемы, `key=value` для чувствительных имён,
- * `${credential:...}`-шаблоны и userinfo в URL. Стек-трейсы и многострочные
- * простыни отбрасываются целиком до первой пустой строки: панели нужен
- * человеческий текст, а не трасса.
+ * Маскируются: bearer/basic-схемы, `key=value` и JSON `"key":"value"` для
+ * чувствительных имён, `${credential:...}`-шаблоны и userinfo в URL.
+ * Многострочные простыни и кадры стека (`at fn (…)`) отбрасываются: панели
+ * нужен человеческий текст, а не трасса.
  */
 export function sanitizeDiagnostic(value) {
   const raw = typeof value === 'string' ? value : value instanceof Error ? value.message : '';
@@ -43,12 +44,17 @@ export function sanitizeDiagnostic(value) {
   const firstBlock = raw.split(/\r?\n\s*\r?\n/)[0] ?? raw;
   const singleLine = firstBlock.replace(/\s+/g, ' ').trim();
   if (singleLine === '') return undefined;
-  const masked = singleLine
+  const withoutStack = singleLine.replace(/\s+at\s+\S.*$/, '').trim() || singleLine;
+  const masked = withoutStack
     .replace(/\$\{credential:[^}]*\}/gi, '${credential:***}')
     .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/-]+=*/gi, '$1 ***')
     .replace(
-      /\b(access[_-]?token|refresh[_-]?token|token|api[_-]?key|apikey|secret|password|authorization|auth)\b(\s*[=:]\s*)(?!bearer\b|basic\b|\*\*\*)("[^"]*"|'[^']*'|[^\s,;]+)/gi,
-      '$1$2***',
+      new RegExp(
+        `(["']?)(\\b(?:${SECRET_FIELD_NAMES})\\b)\\1(\\s*[=:]\\s*)(?!bearer\\b|basic\\b|\\*\\*\\*)("[^"]*"|'[^']*'|[^\\s,;]+)`,
+        'gi',
+      ),
+      (_match, quote, name, separator) =>
+        `${quote}${name}${quote}${separator}${separator.includes(':') ? '"***"' : '***'}`,
     )
     .replace(/\/\/([^/?#\s@]+)@/g, '//***@');
   return masked.length > MAX_DIAGNOSTIC_CHARS ? `${masked.slice(0, MAX_DIAGNOSTIC_CHARS - 1)}…` : masked;
@@ -67,10 +73,7 @@ export function sanitizeEndpoint(value) {
     url.password = '';
     url.search = '';
     url.hash = '';
-    const queryKeys = [...new URL(raw).searchParams.keys()];
-    const hadSecretQuery = queryKeys.some((key) => SECRET_QUERY_KEYS.test(key));
-    const base = url.toString();
-    return hadSecretQuery ? `${base.replace(/\/$/, '')}` : base;
+    return url.toString();
   } catch {
     // stdio-команды и относительные пути не URL: показываем как есть, но с
     // маскировкой секретных фрагментов.
@@ -130,17 +133,20 @@ export function activationDisplay(activation) {
 /** Собирает секцию маршрута: это worktree или основной checkout, где EDT. */
 export function routeSection(context, workspace, deps = {}) {
   const repositories = Array.isArray(context?.repositories) ? context.repositories : [];
-  const worktree = repositories.find((repo) => repo?.isWorktree === true) ?? repositories[0];
+  const worktree = repositories.find((repo) => repo?.isWorktree === true);
+  const selected = worktree ?? repositories[0];
   return {
     kind:
-      workspace?.state === 'worktree'
-        ? 'linked-worktree'
-        : repositories.length === 0
-          ? 'no-repository'
+      repositories.length === 0
+        ? 'no-repository'
+        : selected?.isWorktree === true
+          ? 'linked-worktree'
           : 'main-checkout',
     cwd: asText(context?.cwd),
     ...(asText(context?.workspace?.root) === undefined ? {} : { root: context.workspace.root }),
-    ...(asText(context?.workspace?.mainRoot) === undefined ? {} : { mainRoot: context.workspace.mainRoot }),
+    ...(asText(context?.workspace?.mainRoot ?? worktree?.mainRoot) === undefined
+      ? {}
+      : { mainRoot: context?.workspace?.mainRoot ?? worktree.mainRoot }),
     workspaceOverride: context?.workspaceOverride === true,
     workspace: {
       state: workspace?.state ?? 'off',
@@ -173,6 +179,7 @@ export function edtSection(workspace, servers, readAtIso, deps = {}) {
     return {
       process: 'unknown',
       health: 'unknown',
+      warnings: [],
       ...(workspace?.state === 'off' ? { reason: workspace?.reason } : {}),
     };
   }
@@ -200,12 +207,19 @@ export function edtSection(workspace, servers, readAtIso, deps = {}) {
         ? 'unknown'
         : 'not-running';
 
-  const health =
-    workspace.status === 'ready' ? 'ready' : workspace.status === 'starting' ? 'unknown' : 'not-ready';
+  // Готовность `/health` — результат свежей HTTP-пробы, а не ready-маркера
+  // на диске: EDT мог перестать отвечать после записи маркера. Маркер
+  // сохраняется отдельным фактом `markerReady`.
+  const health = workspace.healthProbe === true
+    ? 'ready'
+    : workspace.healthProbe === false
+      ? 'not-ready'
+      : 'unknown';
 
   return {
     process,
     health,
+    ...(typeof workspace.markerReady === 'boolean' ? { markerReady: workspace.markerReady } : {}),
     ...(servers === undefined ? {} : { tools: edtServer?.tools }),
     ...(phase === undefined ? {} : { phase }),
     ...(asText(workspace.since) === undefined ? {} : { since: workspace.since }),
@@ -219,7 +233,7 @@ export function edtSection(workspace, servers, readAtIso, deps = {}) {
     ...(asText(workspace.detail) === undefined ? {} : { detail: sanitizeDiagnostic(workspace.detail) }),
     ...(importProgress === undefined ? {} : { import: importProgress }),
     ...(Number.isInteger(workspace.imported) ? { importedCount: workspace.imported } : {}),
-    ...(warning === undefined
+    ...(warning == null
       ? {}
       : {
           memoryWarning: {
@@ -252,9 +266,9 @@ export function serversSection(entries) {
     ...(sanitizeEndpoint(entry?.endpoint) === undefined ? {} : { endpoint: sanitizeEndpoint(entry.endpoint) }),
     ...(Number.isInteger(entry?.tools) ? { tools: entry.tools } : {}),
     ...(asText(entry?.connection) === undefined ? {} : { connection: entry.connection }),
-    ...(sanitizeDiagnostic(entry?.error) === undefined
+    ...(sanitizeDiagnostic(entry?.error ?? entry?.connectionError) === undefined
       ? {}
-      : { error: sanitizeDiagnostic(entry.error) }),
+      : { error: sanitizeDiagnostic(entry.error ?? entry.connectionError) }),
   }));
 }
 
@@ -275,6 +289,7 @@ export function buildProjectStatus(input) {
         .map((item) => ({
           source: asText(item?.source) ?? 'plugin',
           kind: asText(item?.kind) ?? 'warning',
+          ...(asText(item?.code) === undefined ? {} : { code: item.code.trim() }),
           message: sanitizeDiagnostic(item?.message),
         }))
         .filter((item) => item.message !== undefined)
@@ -306,11 +321,11 @@ export function buildProjectStatus(input) {
           {
             source: 'session',
             kind: 'info',
+            code: 'no-live-agent',
             message: 'Нет живого агента для этой сессии: соединение и число инструментов неизвестны.',
           },
           ...diagnostics,
         ]
       : diagnostics,
-    capabilities: { commands: [] },
   };
 }

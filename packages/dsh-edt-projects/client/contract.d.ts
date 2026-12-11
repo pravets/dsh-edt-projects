@@ -1,8 +1,8 @@
 // Типы контракта панели для ./remote.
 //
 // Рукописно, потому что официальный Typert-генератор не применим к внешнему
-// пакету. Здесь только то, что нужно потребителю `ctx.remote.$mount()`:
-// TYPERT_REMOTE с дескрипторами методов.
+// пакету. Схемы валидируются общим `client/status-schema.js`; здесь только
+// TypeScript-типы для потребителя `ctx.remote.$mount()`.
 
 import type { TypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol';
 
@@ -15,10 +15,18 @@ export interface EdtStatusRequest {
 /** Тип проекта: основной checkout, worktree или отсутствие репозитория. */
 export type ProjectRouteKind = 'main-checkout' | 'linked-worktree' | 'no-repository';
 
+/** Состояние живости процесса EDT. */
+export type ProjectProcessState = 'alive' | 'not-running' | 'unknown';
+
+/** Состояние ответа HTTP-пробы `/health`. */
+export type ProjectHealthState = 'ready' | 'not-ready' | 'unknown';
+
 /** Одна диагностическая запись, уже очищенная от секретов. */
 export interface ProjectStatusDiagnostic {
   readonly source: string;
   readonly kind: string;
+  /** Машинный код известного состояния (например, `no-live-agent`). */
+  readonly code?: string;
   readonly message: string;
 }
 
@@ -85,8 +93,10 @@ export interface ProjectStatus {
     }>;
   };
   readonly edt: {
-    readonly process: 'alive' | 'not-running' | 'unknown';
-    readonly health: 'ready' | 'not-ready' | 'unknown';
+    readonly process: ProjectProcessState;
+    readonly health: ProjectHealthState;
+    /** Наличие ready-маркера на диске (отдельно от HTTP-пробы `/health`). */
+    readonly markerReady?: boolean;
     readonly phase?: string;
     readonly since?: string;
     readonly updated?: string;
@@ -108,14 +118,12 @@ export interface ProjectStatus {
   };
   readonly servers: readonly ProjectStatusServer[];
   readonly diagnostics: readonly ProjectStatusDiagnostic[];
-  readonly capabilities: { readonly commands: readonly string[] };
 }
 
 /** Кадр потока изменений. */
 export type ProjectStatusFrame =
   | { readonly type: 'baseline'; readonly status: ProjectStatus }
-  | { readonly type: 'changed'; readonly status: ProjectStatus }
-  | { readonly type: 'reset'; readonly status: ProjectStatus };
+  | { readonly type: 'changed'; readonly status: ProjectStatus };
 
 /** Remote-контракт пакета. */
 export declare const TYPERT_REMOTE: TypertRemoteInfo;

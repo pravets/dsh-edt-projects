@@ -3,25 +3,27 @@
 // Вынесены из JSX, чтобы их можно было проверять тестами без React и DOM, и
 // чтобы правила «что считать ошибкой» жили в одном месте.
 
+import { HEALTH_STATES, PROCESS_STATES, ROUTE_KINDS } from './status-schema.js';
+
 /** Соответствие «код состояния процесса → ключ локали». */
 const PROCESS_KEYS = {
-  alive: 'processAlive',
-  'not-running': 'processNotRunning',
-  unknown: 'processUnknown',
+  [PROCESS_STATES[0]]: 'processAlive',
+  [PROCESS_STATES[1]]: 'processNotRunning',
+  [PROCESS_STATES[2]]: 'processUnknown',
 };
 
 /** Соответствие «готовность → ключ локали». */
 const HEALTH_KEYS = {
-  ready: 'healthReady',
-  'not-ready': 'healthNotReady',
-  unknown: 'healthUnknown',
+  [HEALTH_STATES[0]]: 'healthReady',
+  [HEALTH_STATES[1]]: 'healthNotReady',
+  [HEALTH_STATES[2]]: 'healthUnknown',
 };
 
 /** Ключ локали для вида маршрута. */
 export const ROUTE_KEY = {
-  'main-checkout': 'routeMain',
-  'linked-worktree': 'routeWorktree',
-  'no-repository': 'routeNone',
+  [ROUTE_KINDS[0]]: 'routeMain',
+  [ROUTE_KINDS[1]]: 'routeWorktree',
+  [ROUTE_KINDS[2]]: 'routeNone',
 };
 
 /** Ключ локали для причины включённости. */

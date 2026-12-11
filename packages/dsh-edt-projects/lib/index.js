@@ -35,7 +35,7 @@ export const TOOL_NAMES = ['edt_servers', 'edt_pin', 'edt_unpin', 'edt_reload', 
 import { spawn } from 'node:child_process';
 import { join, resolve as resolvePath, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { watch } from 'node:fs';
+import { mkdirSync, watch } from 'node:fs';
 import { bslAvailable, bslSettings, ensureJar, resolveBsl, startBslSupervisor } from './bsl.mjs';
 import { projectConfigLoaded, projectConfigPath, resolveConfig, userConfigPath } from './config.mjs';
 import { activationForPaths } from './enable.mjs';
@@ -439,7 +439,8 @@ export function createChangeSignal() {
 }
 
 
-const activationReason = (activation) => {  switch (activation.reason) {
+const activationReason = (activation) => {
+  switch (activation.reason) {
     case 'enabled':
       return 'enabled: true в настройках';
     case 'disabled':
@@ -602,7 +603,18 @@ export async function apply(ctx, config) {
    */
   const statusPorts = () => ({
     projectContextForCwd: (cwd, agent) => (agent === undefined ? projectContextForCwd(cwd) : contextFor(agent)),
-    describeWorkspace,
+    describeWorkspace: async (plan, deps = {}) => {
+      const described = describeWorkspace(plan, deps);
+      if (described.state !== 'worktree') return described;
+      // Живой процесс и ответ `/health` — разные факты: спрашиваем health
+      // только у уже запущенного процесса с известным портом, ничего не запуская.
+      const running = described.pid !== undefined && cheapAlive(described.pid);
+      const healthProbe = running && Number.isInteger(described.port)
+        ? await probeHealth(described.port, { timeoutMs: 1000, ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}) })
+        : undefined;
+      watchWorkspaceState(described.buildDir);
+      return { ...described, healthProbe };
+    },
     configuredEntries: (context) =>
       entriesFor(context).map((entry) => ({
         name: entry.name,
@@ -623,7 +635,7 @@ export async function apply(ctx, config) {
         endpoint: entry.raw?.url,
         tools: undefined,
       })),
-    liveServerRows: (agent, deps) => snapshot(agent, { alive: deps }),
+    liveServerRows: (agent, deps, workspace) => snapshot(agent, { alive: deps, workspace }),
     logsDirOf: (workspace) =>
       typeof workspace?.buildDir === 'string' ? join(workspace.buildDir, 'logs') : undefined,
     cwdOf,
@@ -669,9 +681,12 @@ export async function apply(ctx, config) {
       pid: current.pid?.pid ?? undefined,
       phase: phase?.phase,
       since: phase?.since,
+      updated: phase?.updated,
       detail: phase?.detail,
       warning: phase?.warning,
       imported: current.imported?.projects?.length,
+      markerReady: current.ready === true,
+      startedAt: current.pid?.startedAt,
       settings: plan.settings,
       warnings: plan.warnings ?? [],
       rootSource: plan.rootSource,
@@ -741,7 +756,9 @@ export async function apply(ctx, config) {
 
   const snapshot = (agent, deps = {}) => {
     const context = contextFor(agent);
-    const workspace = describeWorkspace(context.workspace, deps);
+    // Панель уже прочитала описание окружения: повторный вызов describeWorkspace
+    // мог бы бросить ещё раз и обнулить строки остальных серверов.
+    const workspace = deps.workspace ?? describeWorkspace(context.workspace, deps);
     return entriesFor(context).map((entry) => {
       const item = mapFor(agent).get(entry.name);
       let value = 'lazy';
@@ -785,6 +802,8 @@ export async function apply(ctx, config) {
     item.error = null;
     item.signature = undefined;
     item.watchedCell = undefined;
+    item.unwatchStatus?.();
+    item.unwatchStatus = undefined;
     panelNotifier?.();
   };
 
@@ -915,7 +934,6 @@ export async function apply(ctx, config) {
         await legacy.fiber;
         // Хендл статуса читаем после settle: до активации cell ещё не зарегистрирован.
         item.statusCell = legacy.statusOf?.(legacy.fiber) ?? undefined;
-        watchStatusCell(item);
       } else {
         const config = host.validate(mountConfig(resolvedEntry), ['servers', resolvedEntry.name]);
         const instance = host.mount(config);
@@ -924,7 +942,6 @@ export async function apply(ctx, config) {
         item.signature = signatureOf(resolvedEntry, root);
         item.suppressed = false;
         item.statusCell = await instance.ready;
-        watchStatusCell(item);
       }
     } catch (error) {
       item.error = error instanceof Error ? error.message : String(error);
@@ -950,15 +967,19 @@ export async function apply(ctx, config) {
     const cell = item?.statusCell;
     if (cell === undefined || typeof cell.onChange !== 'function') return;
     if (item.watchedCell === cell) return;
+    item.unwatchStatus?.();
     item.watchedCell = cell;
+    item.unwatchStatus = undefined;
     try {
-      cell.onChange(() => panelNotifier?.());
+      const off = cell.onChange(() => panelNotifier?.());
+      if (typeof off === 'function') item.unwatchStatus = off;
     } catch {
       // Status cell мог быть уже закрыт — это не повод валить монтирование.
     }
   };
 
-  const unmount = async (agent, serverName) => {    const context = contextFor(agent);
+  const unmount = async (agent, serverName) => {
+    const context = contextFor(agent);
     const entry = entriesFor(context).find((candidate) => candidate.name === serverName);
     const map = mapFor(agent);
     const item = map.get(serverName);
@@ -1022,6 +1043,45 @@ export async function apply(ctx, config) {
       ctx.effect(() => () => watcher.close());
     } catch {
       // Файла может ещё не быть — наблюдение не критично.
+    }
+  };
+
+  // --- наблюдение файлов состояния EDT для панели -----------------------------
+  /** buildDir -> { watcher, timer } */
+  const workspaceStateWatchers = new Map();
+  /** Имена файлов build/, записи которых меняют снимок панели (включая .tmp при atomicWrite). */
+  const STATE_FILE_PREFIXES = ['init-progress.json', 'edt-mcp-ready', 'edt-mcp-failed', 'edt-imported', 'edt-mcp.pid', 'edt-mcp-port'];
+
+  const watchWorkspaceState = (buildDir) => {
+    if (typeof buildDir !== 'string' || buildDir === '' || workspaceStateWatchers.has(buildDir)) return;
+    // Каталог может ещё не существовать до первого init: наблюдение не критично.
+    try {
+      mkdirSync(buildDir, { recursive: true });
+    } catch {
+      return;
+    }
+    try {
+      let timer;
+      const watcher = watch(buildDir, { persistent: false }, (_event, filename) => {
+        const name = String(filename ?? '');
+        if (!STATE_FILE_PREFIXES.some((prefix) => name.startsWith(prefix))) return;
+        if (timer !== undefined) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = undefined;
+          panelNotifier?.();
+        }, 50);
+        timer.unref?.();
+      });
+      watcher.on('error', () => {});
+      const entry = { watcher, timer: undefined };
+      workspaceStateWatchers.set(buildDir, entry);
+      ctx.effect(() => () => {
+        if (entry.timer !== undefined) clearTimeout(entry.timer);
+        watcher.close();
+        workspaceStateWatchers.delete(buildDir);
+      });
+    } catch {
+      // Наблюдение за файлами состояния — вспомогательный сигнал.
     }
   };
 
@@ -1675,15 +1735,19 @@ export async function apply(ctx, config) {
     // инструментов. Изменения приходят из существующих watcher'ов и статусов
     // MCP; собственного журнала панель не заводит.
     const changes = panelChanges;
+    const provider = async (request, { signal } = {}) => {
+      signal?.throwIfAborted?.();
+      return readProjectStatus(request, statusPorts(), { alive: cheapAlive, signal });
+    };
+    // Каждое ожидание читает актуальный promise: notify() заменяет его,
+    // поэтому копирование значения здесь привело бы к busy-loop. Важно: не
+    // Object.assign(fn, { get changed() {} }) — Object.assign копирует ЗНАЧЕНИЕ.
+    Object.defineProperty(provider, 'changed', {
+      get: () => changes.promise,
+    });
     const service = new EdtStatusService(ctx, {
       logger: ctx.logger,
-      provider: Object.assign(
-        async (request, { signal } = {}) => {
-          signal?.throwIfAborted?.();
-          return readProjectStatus(request, statusPorts(), { alive: cheapAlive });
-        },
-        { changed: changes.promise },
-      ),
+      provider,
     });
     ctx.effect(() => () => service.dispose(), 'edt-status: dispose');
     if (typeof inner.typert.register === 'function') {
