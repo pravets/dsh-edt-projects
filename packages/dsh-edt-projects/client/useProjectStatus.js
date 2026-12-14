@@ -28,7 +28,9 @@ export function useProjectStatus(options) {
   const [target, setTarget] = useState(initialTarget);
   const [status, setStatus] = useState(undefined);
   const [error, setError] = useState(undefined);
-  const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const loading = initialLoading || refreshing;
   const streamGeneration = useRef(createGenerationControl());
   const readGeneration = useRef(createGenerationControl());
   const userChose = useRef(false);
@@ -37,6 +39,14 @@ export function useProjectStatus(options) {
     streamGeneration.current.stop();
     readGeneration.current.stop();
   }, []);
+
+  useEffect(() => {
+    if (!active) {
+      // При скрытии панели отменяем и активное разовое чтение.
+      readGeneration.current.stop();
+      setRefreshing(false);
+    }
+  }, [active]);
 
   // Начальный выбор следует за текущим чатом, пока пользователь не выбрал
   // проект в панели вручную. Смена чата очищает прежний снимок и ошибку.
@@ -48,7 +58,8 @@ export function useProjectStatus(options) {
     stopAll();
     setStatus(undefined);
     setError(undefined);
-    setLoading(false);
+    setInitialLoading(false);
+    setRefreshing(false);
     setTarget(initialTarget);
     // Сравниваем по идентификаторам, чтобы объектная идентичность initialTarget
     // не перезапускала эффект на каждый рендер.
@@ -57,28 +68,35 @@ export function useProjectStatus(options) {
 
   /** Перечитывает снимок один раз (кнопка «Обновить»), не отменяя подписку. */
   const refresh = useCallback(async () => {
-    if (target === undefined || target.sessionId === '') return;
+    if (!active || target === undefined || target.sessionId === '') return;
     const control = readGeneration.current;
     const request = control.begin();
-    setLoading(true);
+    setRefreshing(true);
     try {
       const next = await api.read(target, request.signal);
       if (!control.accepts(request)) return;
       setStatus(next);
       setError(undefined);
-      setLoading(false);
     } catch (reason) {
       if (!control.accepts(request)) return;
       setError(failureMessage(reason));
-      setLoading(false);
+    } finally {
+      if (control.accepts(request)) setRefreshing(false);
     }
-  }, [api, target]);
+  }, [active, api, target]);
+
+  const streamTarget = useMemo(
+    () => (target?.workspaceId === undefined || target?.sessionId === undefined || target.sessionId === ''
+      ? undefined
+      : { workspaceId: target.workspaceId, sessionId: target.sessionId }),
+    [target?.workspaceId, target?.sessionId],
+  );
 
   // Поток живёт только пока панель видима; при повторном показе открывается
   // новая генерация с новым baseline.
   useEffect(() => {
-    if (!active || target === undefined || target.sessionId === '') {
-      setLoading(false);
+    if (!active || streamTarget === undefined) {
+      setInitialLoading(false);
       return undefined;
     }
     const control = streamGeneration.current;
@@ -86,18 +104,19 @@ export function useProjectStatus(options) {
     let handle;
     let fallback;
     let disposed = false;
+    let pollInFlight = false;
 
     const apply = (next) => {
       if (disposed || request.signal.aborted) return;
       setStatus(next);
       setError(undefined);
-      setLoading(false);
+      setInitialLoading(false);
     };
 
-    setLoading(true);
+    setInitialLoading(true);
     (async () => {
       try {
-        handle = api.follow(target, request.signal);
+        handle = api.follow(streamTarget, request.signal);
         for await (const frame of handle) {
           if (disposed || !control.accepts(request)) break;
           if (frame !== undefined && frame.status !== undefined) apply(frame.status);
@@ -105,22 +124,26 @@ export function useProjectStatus(options) {
       } catch (reason) {
         if (disposed || request.signal.aborted) return;
         // Поток мог не открыться вовсе: сообщаем и переходим на редкое чтение,
-        // чтобы экран не замер навсегда. Результат проверяется по поколению
-        // самого poll, а не отменённого потока.
+        // чтобы экран не замер навсегда. Тик не прерывает уже идущее чтение.
         setError(failureMessage(reason));
-        setLoading(false);
+        setInitialLoading(false);
         fallback = setInterval(() => {
+          if (disposed || pollInFlight) return;
+          pollInFlight = true;
           const pollControl = readGeneration.current;
           const poll = pollControl.begin();
           api
-            .read(target, poll.signal)
+            .read(streamTarget, poll.signal)
             .then((next) => {
               if (disposed || !pollControl.accepts(poll)) return;
               setStatus(next);
               setError(undefined);
-              setLoading(false);
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+              pollInFlight = false;
+              if (!disposed && pollControl.accepts(poll)) setInitialLoading(false);
+            });
         }, FALLBACK_POLL_MS);
       }
     })();
@@ -131,7 +154,7 @@ export function useProjectStatus(options) {
       handle?.dispose?.();
       control.stop();
     };
-  }, [active, api, target?.workspaceId, target?.sessionId]);
+  }, [active, api, streamTarget]);
 
   // Полная остановка при размонтировании панели.
   useEffect(() => stopAll, [stopAll]);
@@ -142,7 +165,8 @@ export function useProjectStatus(options) {
     stopAll();
     setStatus(undefined);
     setError(undefined);
-    setLoading(false);
+    setInitialLoading(false);
+    setRefreshing(false);
     setTarget(next);
   }, [stopAll]);
 

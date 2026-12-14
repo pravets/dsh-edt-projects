@@ -1,8 +1,5 @@
-// Тесты браузерной части: чистые функции выбора цели, локали, форматирование и
-// целостность собранного модуля.
-//
-// React-хук здесь не рендерится: без DOM-окружения проверяется то, что можно
-// проверить детерминированно, а поведение хука проверяется живой проверкой UI.
+// Тесты браузерной части: чистые функции выбора цели, локали, форматирование,
+// состояние хука useProjectStatus и целостность собранного модуля.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,6 +16,122 @@ import {
 } from '../packages/dsh-edt-projects/client/presentation.js';
 
 const root = join(import.meta.dirname, '..');
+
+/** Минимальный stateful-раннер React-хуков для детерминированных тестов без DOM. */
+async function withHookRunner(run) {
+  const React = (await import('react')).default;
+  const internals = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+  const originalDispatcher = internals.ReactCurrentDispatcher.current;
+  const states = [];
+  const refs = [];
+  const memoRecords = [];
+  const effectSlots = [];
+  let cursor = 0;
+  let refCursor = 0;
+  let effects = [];
+  let rendering = false;
+  let syncDirty = false;
+  let asyncDirty = false;
+
+  const depsChanged = (prev, deps) =>
+    prev === undefined ||
+    deps === undefined ||
+    prev.deps === undefined ||
+    deps.length !== prev.deps.length ||
+    deps.some((dep, i) => !Object.is(dep, prev.deps[i]));
+
+  internals.ReactCurrentDispatcher.current = {
+    useState(init) {
+      const idx = cursor++;
+      if (states.length <= idx) states.push(typeof init === 'function' ? init() : init);
+      const set = (next) => {
+        states[idx] = typeof next === 'function' ? next(states[idx]) : next;
+        if (rendering) syncDirty = true;
+        else asyncDirty = true;
+      };
+      return [states[idx], set];
+    },
+    useRef(init) {
+      cursor += 1;
+      const idx = refCursor++;
+      if (refs.length <= idx) refs.push({ current: init });
+      return refs[idx];
+    },
+    useMemo(fn, deps) {
+      const idx = cursor++;
+      if (depsChanged(memoRecords[idx], deps)) memoRecords[idx] = { deps, value: fn() };
+      return memoRecords[idx].value;
+    },
+    useCallback(fn, deps) {
+      const idx = cursor++;
+      if (depsChanged(memoRecords[idx], deps)) memoRecords[idx] = { deps, value: fn };
+      return memoRecords[idx].value;
+    },
+    useEffect(fn, deps) {
+      const idx = cursor++;
+      if (!depsChanged(effectSlots[idx], deps)) return;
+      effectSlots[idx] = { ...(effectSlots[idx] ?? {}), deps, fn };
+      effects.push({ idx, fn });
+    },
+    useLayoutEffect(fn, deps) {
+      const idx = cursor++;
+      if (!depsChanged(effectSlots[idx], deps)) return;
+      effectSlots[idx] = { ...(effectSlots[idx] ?? {}), deps, fn };
+      effects.push({ idx, fn });
+    },
+  };
+
+  const runEffect = (entry) => {
+    const slot = effectSlots[entry.idx];
+    if (typeof slot?.cleanup === 'function') slot.cleanup();
+    const cleanup = entry.fn();
+    if (slot) slot.cleanup = typeof cleanup === 'function' ? cleanup : undefined;
+  };
+
+  const pass = (props) => {
+    rendering = true;
+    cursor = 0;
+    refCursor = 0;
+    const value = useProjectStatus(props);
+    const pending = effects.splice(0);
+    for (const entry of pending) runEffect(entry);
+    rendering = false;
+    return value;
+  };
+
+  const render = (props) => {
+    try {
+      let value;
+      let guard = 0;
+      do {
+        syncDirty = false;
+        value = pass(props);
+      } while (syncDirty && ++guard < 5);
+      if (asyncDirty) {
+        asyncDirty = false;
+        guard = 0;
+        do {
+          syncDirty = false;
+          value = pass(props);
+        } while (syncDirty && ++guard < 5);
+      }
+      return value;
+    } finally {
+      rendering = false;
+    }
+  };
+
+  try {
+    await run({ render, states, refs });
+  } finally {
+    for (const slot of effectSlots) {
+      if (typeof slot?.cleanup === 'function') slot.cleanup();
+    }
+    internals.ReactCurrentDispatcher.current = originalDispatcher;
+  }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('ключи en и ru совпадают', () => {
   const enKeys = Object.keys(en).sort();
@@ -50,95 +163,143 @@ test('сообщение об ошибке не теряет код и не ду
   assert.equal(failureMessage(undefined), 'Неизвестная ошибка');
 });
 
-test('useProjectStatus: fallback-poll применяет снимок, loading сбрасывается, refresh не убивает follow', async () => {
-  // Хук использует React-хуки; подменяем их на минимальный stateful-раннер.
-  const React = (await import('react')).default;
-  const internals = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-  const originalDispatcher = internals.ReactCurrentDispatcher.current;
-  const states = [];
-  const refs = [];
-  let cursor = 0;
-  let refCursor = 0;
-  let effects = [];
-  const cleanups = [];
-  const runRender = (fn) => {
-    cursor = 0;
-    refCursor = 0;
-    return fn();
-  };
-  internals.ReactCurrentDispatcher.current = {
-    useState(init) {
-      const idx = cursor++;
-      if (states.length <= idx) states.push(typeof init === 'function' ? init() : init);
-      const set = (next) => {
-        states[idx] = typeof next === 'function' ? next(states[idx]) : next;
-      };
-      return [states[idx], set];
-    },
-    useRef(init) {
-      cursor += 1;
-      const idx = refCursor++;
-      if (refs.length <= idx) refs.push({ current: init });
-      return refs[idx];
-    },
-    useMemo(fn) {
-      const idx = cursor++;
-      if (states.length <= idx) states.push(fn());
-      return states[idx];
-    },
-    useCallback(fn) {
-      cursor += 1;
-      return fn;
-    },
-    useEffect(fn) {
-      effects.push(fn);
-    },
-  };
-
+test('useProjectStatus: открытый follow не отменяется refresh, кадр не сбрасывает ручной loading, скрытие отменяет read', async () => {
   const target = { workspaceId: 'w1', sessionId: 's1' };
-  let followCalls = 0;
-  let followDisposed = 0;
+  const followSignals = [];
+  let pushFrame;
+  let readCalls = 0;
+  let releaseRead;
   const remote = {
     edtStatus: {
-      follow: () => {
-        followCalls += 1;
-        let sent = false;
+      follow: (_req, signal) => {
+        followSignals.push(signal);
         return {
           async *[Symbol.asyncIterator]() {
             yield { type: 'baseline', status: { marker: 'from-stream' } };
+            await new Promise((resolve) => {
+              pushFrame = resolve;
+            });
+            yield { type: 'changed', status: { marker: 'second-frame' } };
           },
-          dispose: () => {
-            followDisposed += 1;
-          },
+          dispose() {},
         };
       },
-      read: async () => ({ ok: true, value: { marker: 'from-read' } }),
+      read: async () => {
+        readCalls += 1;
+        await new Promise((resolve) => {
+          releaseRead = resolve;
+        });
+        return { ok: true, value: { marker: 'from-read' } };
+      },
+    },
+  };
+
+  await withHookRunner(async ({ render, states, cleanups }) => {
+    const first = render({ remote, active: true, initialTarget: target });
+    assert.equal(states[4], true, 'initialLoading включён эффектом');
+    await sleep(5);
+
+    const second = render({ remote, active: true, initialTarget: target });
+    assert.equal(states[4], false, `first states=${JSON.stringify(states)}`);
+    assert.equal(states[5], false, 'refreshing выключен');
+    assert.deepEqual(second.status, { marker: 'from-stream' });
+
+    // Ручное чтение в полёте: кадр follow не должен сбросить refreshing.
+    const refreshingPromise = second.refresh();
+    assert.equal(readCalls, 1);
+    assert.equal(states[5], true);
+    pushFrame();
+    await sleep(5);
+    const afterFrame = render({ remote, active: true, initialTarget: target });
+    assert.equal(states[4], false);
+    assert.equal(states[5], true, 'кадр follow не сбрасывает индикатор ручного refresh');
+    assert.equal(afterFrame.loading, true);
+    assert.deepEqual(states[2], { marker: 'second-frame' });
+    assert.equal(followSignals[0].aborted, false, 'refresh не отменяет открытый follow');
+
+    releaseRead();
+    await refreshingPromise;
+    const afterRead = render({ remote, active: true, initialTarget: target });
+    assert.equal(afterRead.loading, false);
+    assert.deepEqual(afterRead.status, { marker: 'from-read' });
+
+    // Скрытие панели отменяет активный read, не дожидаясь размонтирования.
+    const pendingRefresh = afterRead.refresh();
+    await sleep(0);
+    render({ remote, active: false, initialTarget: target });
+    releaseRead();
+    await pendingRefresh;
+    const hidden = render({ remote, active: false, initialTarget: target });
+    assert.equal(hidden.loading, false);
+    assert.equal(followSignals[0].aborted, true);
+  });
+});
+
+test('useProjectStatus: fallback-poll запускается после ошибки follow и не прерывает медленное чтение', async () => {
+  const target = { workspaceId: 'w1', sessionId: 's1' };
+  const timers = [];
+  const originalSetInterval = globalThis.setInterval;
+  const originalClearInterval = globalThis.clearInterval;
+  globalThis.setInterval = (fn, ms) => {
+    const handle = { fn, ms, cleared: false };
+    timers.push(handle);
+    return handle;
+  };
+  globalThis.clearInterval = (handle) => {
+    handle.cleared = true;
+  };
+
+  let readCalls = 0;
+  let releaseSlowRead;
+  const remote = {
+    edtStatus: {
+      follow: () => ({
+        async *[Symbol.asyncIterator]() {
+          throw new Error('stream unavailable');
+        },
+        dispose() {},
+      }),
+      read: async (_req, signal) => {
+        readCalls += 1;
+        if (readCalls === 1) {
+          await new Promise((resolve, reject) => {
+            releaseSlowRead = resolve;
+            signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+          });
+        }
+        return { ok: true, value: { marker: 'from-poll' } };
+      },
     },
   };
 
   try {
-    const first = runRender(() => useProjectStatus({ remote, active: true, initialTarget: target }));
-    const initialEffects = effects.splice(0);
-    for (const fn of initialEffects) {
-      const cleanup = fn();
-      if (typeof cleanup === 'function') cleanups.push(cleanup);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await withHookRunner(async ({ render, states }) => {
+      const first = render({ remote, active: true, initialTarget: target });
+      await sleep(5);
+      const failed = render({ remote, active: true, initialTarget: target });
+      assert.equal(states[4], false, `fallback states=${JSON.stringify(states)}`);
+      assert.match(states[3], /stream unavailable/);
+      assert.equal(timers.length, 1);
+      assert.equal(timers[0].ms, FALLBACK_POLL_MS);
 
-    const second = runRender(() => useProjectStatus({ remote, active: true, initialTarget: target }));
-    effects.splice(0);
-    assert.equal(second.loading, false, 'loading сброшен после первого принятого снимка');
-    assert.deepEqual(second.status, { marker: 'from-stream' });
+      // Первый тик запускает медленное чтение (> FALLBACK_POLL_MS).
+      const tick = timers[0].fn();
+      await sleep(0);
+      assert.equal(readCalls, 1);
+      // Второй тик, пока первый ещё в полёте, не вызывает begin() и не обрывает read.
+      timers[0].fn();
+      await sleep(0);
+      assert.equal(readCalls, 1, 'медленное чтение не прервано следующим тиком');
 
-    await second.refresh();
-    assert.equal(followDisposed, 0, 'refresh не отменяет подписку follow');
-    assert.equal(followCalls, 1);
-    assert.equal(states[2].marker, 'from-read', 'refresh записал новый снимок');
-    assert.equal(states[3], undefined, 'ошибка очищена после успешного refresh');
-    assert.equal(states[4], false);
-    for (const cleanup of cleanups) cleanup();
+      releaseSlowRead();
+      await tick;
+      await sleep(5);
+      assert.equal(states[2].marker, 'from-poll');
+      assert.equal(states[3], undefined);
+    });
   } finally {
-    internals.ReactCurrentDispatcher.current = originalDispatcher;
+    globalThis.setInterval = originalSetInterval;
+    globalThis.clearInterval = originalClearInterval;
   }
 });
 

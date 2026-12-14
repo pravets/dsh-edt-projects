@@ -103,8 +103,11 @@ export class EdtStatusService extends Service {
         let next;
         try {
           next = await readOnce();
-        } catch {
+        } catch (error) {
           if (control.signal.aborted) return;
+          // Пока baseline не выдан, клиент не знает о причине отказа (например,
+          // у холодной сессии нет сохранённого cwd) — пробрасываем ошибку наружу.
+          if (isBaseline) throw error;
           if (pending === undefined) return;
           await waitForEvent(pending, control.signal);
           if (control.signal.aborted) return;

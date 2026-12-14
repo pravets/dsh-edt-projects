@@ -28,7 +28,7 @@ const MAX_DIAGNOSTIC_CHARS = 400;
 
 /** Ключи чувствительных полей, значения которых маскируются в тексте ошибок. */
 const SECRET_FIELD_NAMES =
-  'access[_-]?token|refresh[_-]?token|token|api[_-]?key|apikey|secret|password|authorization|auth';
+  'access[_-]?token|refresh[_-]?token|token|api[_-]?key|api[_-]?secret|apikey|secret|password|passwd|pwd|authorization|auth|credential|private[_-]?key|client[_-]?secret';
 
 /**
  * Убирает из строки секреты и обрезает длину.
@@ -73,6 +73,15 @@ export function sanitizeEndpoint(value) {
     url.password = '';
     url.search = '';
     url.hash = '';
+    // В пути тоже могут быть `token=...` или JSON-фрагменты.
+    let decodedPath = url.pathname;
+    try {
+      decodedPath = decodeURIComponent(decodedPath);
+    } catch {
+      // Некорректный percent-encoding в пути — маскируем исходный текст.
+    }
+    const maskedPath = sanitizeDiagnostic(decodedPath) ?? '/';
+    url.pathname = maskedPath.split('/').map((segment) => encodeURIComponent(segment)).join('/');
     return url.toString();
   } catch {
     // stdio-команды и относительные пути не URL: показываем как есть, но с

@@ -53,7 +53,8 @@ export async function readProjectStatus(target, ports, options = {}) {
 
   let workspace;
   try {
-    workspace = ports.describeWorkspace(context.workspace, { alive: options.alive ?? ports.alive });
+    // Порт может быть асинхронным (например, из-за HTTP-пробы `/health`).
+    workspace = await ports.describeWorkspace(context.workspace, { alive: options.alive ?? ports.alive });
   } catch (error) {
     diagnostics.push({
       source: 'workspace',

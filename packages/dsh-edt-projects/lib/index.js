@@ -35,7 +35,7 @@ export const TOOL_NAMES = ['edt_servers', 'edt_pin', 'edt_unpin', 'edt_reload', 
 import { spawn } from 'node:child_process';
 import { join, resolve as resolvePath, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, watch } from 'node:fs';
+import { existsSync, watch } from 'node:fs';
 import { bslAvailable, bslSettings, ensureJar, resolveBsl, startBslSupervisor } from './bsl.mjs';
 import { projectConfigLoaded, projectConfigPath, resolveConfig, userConfigPath } from './config.mjs';
 import { activationForPaths } from './enable.mjs';
@@ -602,7 +602,13 @@ export async function apply(ctx, config) {
    * `panelNotifier`, который дёргают существующие watcher'ы и статусы MCP.
    */
   const statusPorts = () => ({
-    projectContextForCwd: (cwd, agent) => (agent === undefined ? projectContextForCwd(cwd) : contextFor(agent)),
+    projectContextForCwd: (cwd, agent) => {
+      const context = agent === undefined ? projectContextForCwd(cwd) : contextFor(agent);
+      // Подключаем наблюдение за конфигурацией выбранной цели (в том числе
+      // холодной сессии) без активации агента.
+      for (const dir of context.paths) watchFile(projectConfigPath(dir));
+      return context;
+    },
     describeWorkspace: async (plan, deps = {}) => {
       const described = describeWorkspace(plan, deps);
       if (described.state !== 'worktree') return described;
@@ -1054,12 +1060,10 @@ export async function apply(ctx, config) {
 
   const watchWorkspaceState = (buildDir) => {
     if (typeof buildDir !== 'string' || buildDir === '' || workspaceStateWatchers.has(buildDir)) return;
-    // Каталог может ещё не существовать до первого init: наблюдение не критично.
-    try {
-      mkdirSync(buildDir, { recursive: true });
-    } catch {
-      return;
-    }
+    // Чтение статуса не создаёт каталоги: наблюдаем только существующий build/.
+    // Если build/ ещё нет, о первом init сообщит watcher конфигурации или явное
+    // обновление панели.
+    if (!existsSync(buildDir)) return;
     try {
       let timer;
       const watcher = watch(buildDir, { persistent: false }, (_event, filename) => {

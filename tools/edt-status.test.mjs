@@ -241,3 +241,38 @@ test('при броске describeWorkspace строки серверов сох
   assert.equal(status.servers.length, 1);
   assert.equal(status.servers[0].name, 'bsl');
 });
+
+test('асинхронный describeWorkspace ожидается и попадает в снимок (и в fallback при reject)', async () => {
+  let receivedWorkspace;
+  const ports = readOnlyPorts({
+    describeWorkspace: async () => ({
+      state: 'worktree',
+      status: 'ready',
+      buildDir: 'C:/git/trade/build/feature-1/build',
+      port: 20123,
+      pid: 4242,
+      healthProbe: true,
+      markerReady: true,
+      warnings: [],
+    }),
+    liveServerRows: (_agent, _alive, workspace) => {
+      receivedWorkspace = workspace;
+      return [{ name: 'edt', configured: true, state: 'mounted', scope: 'session', tools: 99 }];
+    },
+  });
+  const ok = await readProjectStatus({ workspaceId: 'w1', sessionId: 's1' }, ports);
+  assert.equal(receivedWorkspace?.state, 'worktree');
+  assert.equal(ok.route.workspace.state, 'worktree');
+  assert.equal(ok.edt.process, 'alive');
+  assert.equal(ok.edt.health, 'ready');
+  assert.equal(ok.edt.markerReady, true);
+
+  const failing = readOnlyPorts({
+    describeWorkspace: async () => {
+      throw new Error('async edt read failed');
+    },
+  });
+  const fallback = await readProjectStatus({ workspaceId: 'w1', sessionId: 's1' }, failing);
+  assert.equal(fallback.route.workspace.state, 'error');
+  assert.equal(fallback.servers.length, 1);
+});

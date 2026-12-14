@@ -279,6 +279,12 @@ export function EdtStatusPage(props) {
                       tone: healthTone(edt.health),
                       label: `${t('health')}: ${healthLabel(t, edt.health)}`,
                     }),
+                    edt.markerReady === undefined
+                      ? null
+                      : h(StatusBadge, {
+                          tone: edt.markerReady ? 'idle' : 'warn',
+                          label: `${t('markerReady')}: ${edt.markerReady ? t('markerPresent') : t('markerAbsent')}`,
+                        }),
                     edt.phase === undefined
                       ? null
                       : h(StatusBadge, { tone: 'idle', label: `${t('phase')}: ${edt.phase}` }),

@@ -274,6 +274,46 @@ test('follow проверяет отмену до первого чтения и
   assert.equal(reads, 0, 'уже отменённый вызов не читает провайдера');
 });
 
+test('follow пробрасывает ошибку первого чтения (baseline), но переживает ошибку после baseline', async () => {
+  const failing = new EdtStatusService(ctxStub(), {
+    provider: async () => {
+      throw new Error('session-unavailable');
+    },
+  });
+  await assert.rejects(
+    () => failing.follow({ workspaceId: 'w1', sessionId: 's1' }).next(),
+    /session-unavailable/,
+  );
+  assert.equal(failing.generations.size, 0);
+
+  let failNext = false;
+  let phase = 'gui';
+  const changes = createChangeSignal();
+  const provider = Object.assign(async () => {
+    if (failNext) throw new Error('transient');
+    return snapshot({ edt: { process: 'alive', health: 'ready', phase, warnings: [], toolsKnown: true } });
+  });
+  Object.defineProperty(provider, 'changed', { get: () => changes.promise });
+  const recovering = new EdtStatusService(ctxStub(), { provider });
+  const controller = new AbortController();
+  const iterator = recovering.follow({ workspaceId: 'w1', sessionId: 's1' }, controller.signal);
+  const first = await iterator.next();
+  assert.equal(first.value.type, 'baseline');
+  failNext = true;
+  const pending = iterator.next();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  changes.notify();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  failNext = false;
+  phase = 'ready';
+  changes.notify();
+  const second = await pending;
+  assert.equal(second.done, false);
+  assert.equal(second.value.status.edt.phase, 'ready');
+  controller.abort();
+  await iterator.return();
+});
+
 test('контракт поддерживает input({strict:true}) и jsonSchema параметров', async () => {
   const remote = (await import('../packages/dsh-edt-projects/lib/remote.js')).default;
   for (const endpoint of ['edtStatus/read', 'edtStatus/follow']) {

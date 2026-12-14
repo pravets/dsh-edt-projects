@@ -274,12 +274,14 @@ test('стек-трейс не попадает в снимок целиком',
   assert.equal(cleaned, 'Ошибка подключения');
 });
 
-test('endpoint показывается без query и userinfo', () => {
+test('endpoint показывается без query, userinfo и секретов в пути', () => {
   assert.equal(
     sanitizeEndpoint('http://user:pass@127.0.0.1:8765/mcp?token=abc'),
     'http://127.0.0.1:8765/mcp',
   );
   assert.equal(sanitizeEndpoint('http://127.0.0.1:8765/mcp'), 'http://127.0.0.1:8765/mcp');
+  assert.equal(sanitizeEndpoint('https://example.test/mcp/token=private'), 'https://example.test/mcp/token%3D***');
+  assert.equal(sanitizeEndpoint('https://example.test/mcp/api%20key=private'), 'https://example.test/mcp/api%20key%3Dprivate');
   assert.equal(sanitizeEndpoint(undefined), undefined);
 });
 

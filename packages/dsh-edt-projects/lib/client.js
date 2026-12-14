@@ -496,7 +496,9 @@ window.__ModuleLoader__.load({
     	const [target, setTarget] = (0, react.useState)(initialTarget);
     	const [status, setStatus] = (0, react.useState)(void 0);
     	const [error, setError] = (0, react.useState)(void 0);
-    	const [loading, setLoading] = (0, react.useState)(false);
+    	const [initialLoading, setInitialLoading] = (0, react.useState)(false);
+    	const [refreshing, setRefreshing] = (0, react.useState)(false);
+    	const loading = initialLoading || refreshing;
     	const streamGeneration = (0, react.useRef)(createGenerationControl());
     	const readGeneration = (0, react.useRef)(createGenerationControl());
     	const userChose = (0, react.useRef)(false);
@@ -505,12 +507,19 @@ window.__ModuleLoader__.load({
     		readGeneration.current.stop();
     	}, []);
     	(0, react.useEffect)(() => {
+    		if (!active) {
+    			readGeneration.current.stop();
+    			setRefreshing(false);
+    		}
+    	}, [active]);
+    	(0, react.useEffect)(() => {
     		if (userChose.current || initialTarget === void 0) return;
     		if (target?.workspaceId === initialTarget.workspaceId && target?.sessionId === initialTarget.sessionId) return;
     		stopAll();
     		setStatus(void 0);
     		setError(void 0);
-    		setLoading(false);
+    		setInitialLoading(false);
+    		setRefreshing(false);
     		setTarget(initialTarget);
     	}, [
     		initialTarget?.workspaceId,
@@ -519,25 +528,33 @@ window.__ModuleLoader__.load({
     	]);
     	/** Перечитывает снимок один раз (кнопка «Обновить»), не отменяя подписку. */
     	const refresh = (0, react.useCallback)(async () => {
-    		if (target === void 0 || target.sessionId === "") return;
+    		if (!active || target === void 0 || target.sessionId === "") return;
     		const control = readGeneration.current;
     		const request = control.begin();
-    		setLoading(true);
+    		setRefreshing(true);
     		try {
     			const next = await api.read(target, request.signal);
     			if (!control.accepts(request)) return;
     			setStatus(next);
     			setError(void 0);
-    			setLoading(false);
     		} catch (reason) {
     			if (!control.accepts(request)) return;
     			setError(failureMessage(reason));
-    			setLoading(false);
+    		} finally {
+    			if (control.accepts(request)) setRefreshing(false);
     		}
-    	}, [api, target]);
+    	}, [
+    		active,
+    		api,
+    		target
+    	]);
+    	const streamTarget = (0, react.useMemo)(() => target?.workspaceId === void 0 || target?.sessionId === void 0 || target.sessionId === "" ? void 0 : {
+    		workspaceId: target.workspaceId,
+    		sessionId: target.sessionId
+    	}, [target?.workspaceId, target?.sessionId]);
     	(0, react.useEffect)(() => {
-    		if (!active || target === void 0 || target.sessionId === "") {
-    			setLoading(false);
+    		if (!active || streamTarget === void 0) {
+    			setInitialLoading(false);
     			return;
     		}
     		const control = streamGeneration.current;
@@ -545,16 +562,17 @@ window.__ModuleLoader__.load({
     		let handle;
     		let fallback;
     		let disposed = false;
+    		let pollInFlight = false;
     		const apply = (next) => {
     			if (disposed || request.signal.aborted) return;
     			setStatus(next);
     			setError(void 0);
-    			setLoading(false);
+    			setInitialLoading(false);
     		};
-    		setLoading(true);
+    		setInitialLoading(true);
     		(async () => {
     			try {
-    				handle = api.follow(target, request.signal);
+    				handle = api.follow(streamTarget, request.signal);
     				for await (const frame of handle) {
     					if (disposed || !control.accepts(request)) break;
     					if (frame !== void 0 && frame.status !== void 0) apply(frame.status);
@@ -562,16 +580,20 @@ window.__ModuleLoader__.load({
     			} catch (reason) {
     				if (disposed || request.signal.aborted) return;
     				setError(failureMessage(reason));
-    				setLoading(false);
+    				setInitialLoading(false);
     				fallback = setInterval(() => {
+    					if (disposed || pollInFlight) return;
+    					pollInFlight = true;
     					const pollControl = readGeneration.current;
     					const poll = pollControl.begin();
-    					api.read(target, poll.signal).then((next) => {
+    					api.read(streamTarget, poll.signal).then((next) => {
     						if (disposed || !pollControl.accepts(poll)) return;
     						setStatus(next);
     						setError(void 0);
-    						setLoading(false);
-    					}).catch(() => {});
+    					}).catch(() => {}).finally(() => {
+    						pollInFlight = false;
+    						if (!disposed && pollControl.accepts(poll)) setInitialLoading(false);
+    					});
     				}, FALLBACK_POLL_MS);
     			}
     		})();
@@ -584,8 +606,7 @@ window.__ModuleLoader__.load({
     	}, [
     		active,
     		api,
-    		target?.workspaceId,
-    		target?.sessionId
+    		streamTarget
     	]);
     	(0, react.useEffect)(() => stopAll, [stopAll]);
     	return {
@@ -599,7 +620,8 @@ window.__ModuleLoader__.load({
     			stopAll();
     			setStatus(void 0);
     			setError(void 0);
-    			setLoading(false);
+    			setInitialLoading(false);
+    			setRefreshing(false);
     			setTarget(next);
     		}, [stopAll])
     	};
@@ -902,6 +924,9 @@ window.__ModuleLoader__.load({
     	}), h$2(StatusBadge, {
     		tone: healthTone(edt.health),
     		label: `${t("health")}: ${healthLabel(t, edt.health)}`
+    	}), edt.markerReady === void 0 ? null : h$2(StatusBadge, {
+    		tone: edt.markerReady ? "idle" : "warn",
+    		label: `${t("markerReady")}: ${edt.markerReady ? t("markerPresent") : t("markerAbsent")}`
     	}), edt.phase === void 0 ? null : h$2(StatusBadge, {
     		tone: "idle",
     		label: `${t("phase")}: ${edt.phase}`
@@ -1002,8 +1027,11 @@ window.__ModuleLoader__.load({
     	retry: "Retry",
     	lastUpdated: "Updated",
     	stale: "Data may be stale",
-    	staleEdt: "EDT process is not running",
-    	staleEdtHint: "A ready marker is still on disk, but the recorded EDT process has exited.",
+    	staleEdt: "Running EDT process is not confirmed",
+    	staleEdtHint: "A ready marker is still on disk, but no live EDT process is confirmed for it.",
+    	markerReady: "Ready marker",
+    	markerPresent: "present",
+    	markerAbsent: "absent",
     	pluginsOff: "The 1C plugin is off for this project",
     	pluginsOffHint: "Add .dsh-1c.json to the project or enable it in the projects list.",
     	noWorktree: "No EDT workspace for this route",
@@ -1092,8 +1120,11 @@ window.__ModuleLoader__.load({
     	retry: "Повторить",
     	lastUpdated: "Обновлено",
     	stale: "Данные могут быть устаревшими",
-    	staleEdt: "Процесс EDT не запущен",
-    	staleEdtHint: "Маркер готовности ещё остался на диске, но записанный процесс EDT завершился.",
+    	staleEdt: "Работающий процесс EDT не подтверждён",
+    	staleEdtHint: "Маркер готовности ещё остался на диске, но живой процесс EDT для него не подтверждён.",
+    	markerReady: "Маркер готовности",
+    	markerPresent: "есть",
+    	markerAbsent: "нет",
     	pluginsOff: "Плагин 1С для этого проекта выключен",
     	pluginsOffHint: "Добавьте .dsh-1c.json в проект или включите путь в списке projects.",
     	noWorktree: "Для этого маршрута нет EDT-workspace",
