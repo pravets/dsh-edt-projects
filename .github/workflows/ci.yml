@@ -23,7 +23,13 @@ jobs:
       - name: Зависимости
         run: npm ci
 
-      - name: Проверка бандла (манифест, патч, локали, иконка)
+      - name: Сборка клиента панели
+        run: npm run build:client
+
+      - name: Клиент собран и совпадает с исходниками
+        run: git diff --exit-code -- packages/dsh-edt-projects/lib/client.js packages/dsh-edt-projects/lib/remote.js
+
+      - name: Проверка бандла (манифест, патч, локали, иконка, клиент)
         run: npm run validate
 
       - name: Тесты правил для модели
@@ -37,7 +43,13 @@ jobs:
           node --check tools/validate-bundle.mjs
           node --check tools/check-edt-mcp.mjs
           node --check tools/edt-workspace.mjs
+          node --check tools/build-client.mjs
           node --check packages/dsh-edt-projects/lib/repo.mjs
           node --check packages/dsh-edt-projects/lib/workspace.mjs
           node --check packages/dsh-edt-projects/lib/workspace-run.mjs
+          node --check packages/dsh-edt-projects/lib/project-status.mjs
+          node --check packages/dsh-edt-projects/lib/project-status-provider.mjs
+          node --check packages/dsh-edt-projects/lib/target-resolve.mjs
+          node --check packages/dsh-edt-projects/lib/edt-status-contract.mjs
+          node --check packages/dsh-edt-projects/lib/edt-status-service.mjs
 

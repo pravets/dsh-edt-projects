@@ -1,6 +1,6 @@
 {
   "name": "dsh-edt-projects-workspace",
-  "version": "0.16.1",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "description": "DeepSeek Harness bundle: MCP hub for 1C development with on-demand servers, per-project settings, a per-worktree EDT workspace, a read-only wiki, testability rules, config init/upgrade and bundled SonarQube/GitLab skills",
@@ -12,20 +12,31 @@
     "packages/dsh-edt-projects"
   ],
   "scripts": {
+    "build:client": "node tools/build-client.mjs",
+    "verify:client": "node tools/verify-client.mjs",
     "validate": "node tools/validate-bundle.mjs",
     "validate:tag": "node tools/validate-bundle.mjs --tag",
     "check:edt": "node tools/check-edt-mcp.mjs",
     "smoke": "node tools/smoke-bundle.mjs",
     "workspace": "node tools/edt-workspace.mjs",
     "workspace:stop-all": "node tools/edt-workspace.mjs stop-all",
-    "test": "node tools/rules.test.mjs && node tools/bsl.test.mjs && node tools/config.test.mjs && node tools/enable.test.mjs && node tools/repo.test.mjs && node tools/workspace.test.mjs && node tools/workspace-run.test.mjs && node tools/worktree-integration.test.mjs && node tools/wiki.test.mjs && node tools/tests.test.mjs && node tools/schema.test.mjs && node tools/skills.test.mjs && node tools/cwd.test.mjs",
+    "test": "node tools/rules.test.mjs && node tools/bsl.test.mjs && node tools/config.test.mjs && node tools/enable.test.mjs && node tools/repo.test.mjs && node tools/workspace.test.mjs && node tools/workspace-run.test.mjs && node tools/worktree-integration.test.mjs && node tools/wiki.test.mjs && node tools/tests.test.mjs && node tools/schema.test.mjs && node tools/skills.test.mjs && node tools/cwd.test.mjs && node tools/project-status.test.mjs && node tools/edt-status.test.mjs && node tools/edt-status-contract.test.mjs && node tools/edt-status-generation.test.mjs && node tools/edt-status-client.test.mjs && node tools/verify-client.mjs",
     "config:init": "node tools/config-init.mjs",
     "config:dry": "node tools/config-init.mjs --dry-run",
     "pack:check": "npm pack --workspace dsh-edt-projects --dry-run --cache .npm-cache"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-generator": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-registry": "0.2.2-rc.5",
     "@modelcontextprotocol/client": "^2.2.0",
+    "react": "^18.2.0",
+    "rolldown": "^1.3.4",
     "semver": "^7.8.6",
-    "yaml": "^2.8.1"
+    "typescript": "^6.0.3",
+    "yaml": "^2.8.1",
+    "zod": "^4.6.6"
   }
 }

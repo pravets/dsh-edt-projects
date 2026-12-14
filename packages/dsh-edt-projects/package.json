@@ -1,8 +1,8 @@
 {
   "name": "dsh-edt-projects",
-  "version": "0.16.1",
+  "version": "0.17.0",
   "type": "module",
-  "description": "Project-scoped MCP hub for 1C development: active only in selected projects, EDT connected up front there, a per-worktree EDT workspace under build/ws, BSL Language Server, a task tracker and the v8std standards MCP mounted on demand, bundled SonarQube and GitLab skills, with model-facing usage rules",
+  "description": "Project-scoped MCP hub for 1C development: active only in selected projects, EDT connected up front there, a per-worktree EDT workspace under build/ws, BSL Language Server, a task tracker and the v8std standards MCP mounted on demand, bundled SonarQube and GitLab skills, a read-only 1C status panel, with model-facing usage rules",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -21,22 +21,55 @@
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./remote": {
+      "types": "./client/contract.d.ts",
+      "default": "./lib/remote.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": ["lib", "skills", "cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "files": [
+    "lib",
+    "client",
+    "skills",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
   "publishConfig": {
     "access": "public"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-mcp-client": ">=0.2.2-rc.5 <0.3"
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-mcp-client": ">=0.2.2-rc.5 <0.3",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.5 <0.3",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5"
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "react": "^18.2.0",
+    "zod": "^4.6.6"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-remote-access"
+      ],
+      "external": ["react", "react/jsx-runtime"]
     }
   }
 }
