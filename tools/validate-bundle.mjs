@@ -134,7 +134,7 @@ if (manifest) {
   }
 
   // Клиентская часть публикуется как модуль загрузчика: проверяем формат,
-  // отсутствие второй копии React и наличие обоих слотов панели.
+  // отсутствие второй копии React, регистрацию слота вкладки и кнопки входа.
   const clientEntry = manifest.exports?.['./client'];
   const clientPath = typeof clientEntry === 'string' ? clientEntry : clientEntry?.default;
   if (typeof clientPath !== 'string') {
@@ -148,15 +148,21 @@ if (manifest) {
     if (!/require\("react"\)/.test(source)) fail(`${clientPath}: react не берётся из таблицы загрузчика`);
     if (/react-dom\/client|react\.production/.test(source)) fail(`${clientPath}: попала вторая копия React`);
     // Панель живёт в правой колонке как вкладка, привязанная к чату, плюс
-    // кнопка входа в левой навигации. main она не занимает.
-    for (const pattern of [/sidebar\.panellist/, /sidebar\.right\.pane\.tab/, /sidebarRightTabs/]) {
+    // кнопка входа в заголовке сеанса. main она не занимает.
+    for (const pattern of [
+      /sidebar\.right\.pane\.tab/,
+      /sidebarRightTabs/,
+      /conversation\.session\.header\.utilities/,
+    ]) {
       if (!pattern.test(source)) fail(`${clientPath}: нет регистрации слота по ${pattern}`);
     }
+    if (/sidebar\.panellist/.test(source)) fail(`${clientPath}: устаревший слот sidebar.panellist`);
     if (/name: "main"/.test(source)) fail(`${clientPath}: панель не должна занимать main`);
     if (!/PANEL_ID/.test(source)) fail(`${clientPath}: нет общего id панели`);
     else if (!/exports\.apply/.test(source)) fail(`${clientPath}: нет apply()`);
-    else if (!/tabInfo/.test(source)) fail(`${clientPath}: видимость вкладки не читается через tabInfo`);
-    else pass(`${clientPath}: вкладка правой колонки с tabInfo`);
+    else if (!/useTabInfo/.test(source)) fail(`${clientPath}: видимость вкладки не читается через useTabInfo`);
+    else if (!/stylesheets/.test(source)) fail(`${clientPath}: нет метаданных стилей модуля`);
+    else pass(`${clientPath}: вкладка правой колонки с useTabInfo и meta-стилями`);
   }
 
   // ./remote — дескрипторы для $mount; без них клиент не смонтирует namespace.
@@ -173,17 +179,20 @@ if (manifest) {
   }
 
   // --- совместимость с DSH ---------------------------------------------------
-  // DSH 0.2.2+ читает engines.dsh при установке и на каждом старте и проверяет
-  // его semver-диапазоном с includePrerelease (dsh-app-boot). Бандл поддерживает
-  // два контракта mcp-client: fiber-монтаж на rc.5 и McpClientHost на 0.2.3+,
-  // поэтому обе границы — диапазоны, а не точные пины.
+  // DSH 0.3.0-rc.2 читает engines.dsh при установке и на каждом старте и
+  // проверяет его semver-диапазоном с includePrerelease (dsh-app-boot).
   const MCP_CLIENT = '@deepseek-ai/dsh-mcp-client';
-  const DSH_RANGE = /^>=\s*0\.2\.2-rc\.5\s*<\s*0\.3$/;
+  const TYPERT_PROTOCOL = '@deepseek-ai/dsh-typert-protocol';
+  const TARGET_DSH = '0.3.0-rc.2';
   const dshRange = manifest.engines?.dsh;
   if (typeof dshRange !== 'string' || dshRange.trim() === '') {
     fail('package.json: нет engines.dsh — DSH не проверит совместимость бандла');
-  } else if (!DSH_RANGE.test(dshRange)) {
-    fail(`package.json: engines.dsh «${dshRange}» — ожидался диапазон «${DSH_RANGE.source}»`);
+  } else if (
+    semver.validRange(dshRange) === null ||
+    !semver.satisfies(TARGET_DSH, dshRange, { includePrerelease: true }) ||
+    semver.satisfies('0.2.2-rc.5', dshRange, { includePrerelease: true })
+  ) {
+    fail(`package.json: engines.dsh «${dshRange}» — ожидался диапазон, принимающий ${TARGET_DSH} и не принимающий 0.2.x`);
   } else {
     const peer = manifest.peerDependencies?.[MCP_CLIENT];
     const dev = manifest.devDependencies?.[MCP_CLIENT];
@@ -191,14 +200,40 @@ if (manifest) {
       fail(`package.json: ${MCP_CLIENT} в dependencies — в профиле появится вторая копия; нужен peer+dev`);
     } else if (peer === undefined || dev === undefined) {
       fail(`package.json: ${MCP_CLIENT} должен быть в peerDependencies и devDependencies`);
-    } else if (!DSH_RANGE.test(String(peer))) {
-      fail(`package.json: peer ${MCP_CLIENT} «${peer}» — ожидался тот же диапазон, что engines.dsh`);
+    } else if (
+      semver.validRange(String(peer)) === null ||
+      !semver.satisfies(TARGET_DSH, String(peer), { includePrerelease: true })
+    ) {
+      fail(`package.json: peer ${MCP_CLIENT} «${peer}» — диапазон не принимает ${TARGET_DSH}`);
     } else if (!semver.valid(dev)) {
       fail(`package.json: dev ${MCP_CLIENT} «${dev}» — ожидалась точная версия для локальных тестов`);
     } else if (!semver.satisfies(dev, dshRange, { includePrerelease: true })) {
       fail(`версии расходятся: engines.dsh ${dshRange}, dev ${dev}`);
     } else {
       pass(`совместимость: DSH ${dshRange}, ${MCP_CLIENT} — peer ${peer} + dev ${dev}`);
+    }
+  }
+  const typertPeer = manifest.peerDependencies?.[TYPERT_PROTOCOL];
+  const typertDev = manifest.devDependencies?.[TYPERT_PROTOCOL];
+  if (manifest.dependencies?.[TYPERT_PROTOCOL] !== undefined) {
+    fail(`package.json: ${TYPERT_PROTOCOL} в dependencies — нужен peer+dev`);
+  } else if (typertPeer === undefined || typertDev === undefined) {
+    fail(`${TYPERT_PROTOCOL} должен быть в peerDependencies и devDependencies`);
+  } else if (
+    semver.validRange(String(typertPeer)) === null ||
+    !semver.satisfies(TARGET_DSH, String(typertPeer), { includePrerelease: true }) ||
+    !semver.valid(typertDev)
+  ) {
+    fail(`зависимость ${TYPERT_PROTOCOL}: peer «${typertPeer}», dev «${typertDev}» несовместимы с ${TARGET_DSH}`);
+  } else {
+    pass(`зависимость ${TYPERT_PROTOCOL}: peer ${typertPeer} + dev ${typertDev}`);
+  }
+  if (Array.isArray(manifest.dsh?.client?.external)) {
+    const baselineExternals = manifest.dsh.client.external.filter((name) =>
+      ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'].includes(name),
+    );
+    if (baselineExternals.length > 0) {
+      fail(`dsh.client.external содержит baseline-модули: ${baselineExternals.join(', ')}`);
     }
   }
 

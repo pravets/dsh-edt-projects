@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { Config } from '@deepseek-ai/dsh-mcp-client';
 
-import { ALPHA_ONLY_FIELDS, buildRulesText, connectionStateOf, mountConfig, normalizeServers } from '../packages/dsh-edt-projects/lib/index.js';
+import { buildRulesText, connectionStateOf, mountConfig, normalizeServers } from '../packages/dsh-edt-projects/lib/index.js';
 
 const server = (name, state = 'mounted') => ({ name, state });
 
@@ -195,7 +195,7 @@ test('connectionStateOf читает current() хендла, а не свойс�
   assert.equal(connectionStateOf(undefined), undefined);
 });
 
-test('mountConfig прокидывает поля mcp-client 0.2.2', () => {
+test('mountConfig прокидывает поля mcp-client 0.3', () => {
   const config = mountConfig({
     name: 'edt',
     transport: 'streamable-http',
@@ -206,7 +206,7 @@ test('mountConfig прокидывает поля mcp-client 0.2.2', () => {
   assert.equal(config.expandTemplates, true);
 });
 
-test('mountConfig прокидывает поля mcp-client 0.2.3', () => {
+test('mountConfig прокидывает поля mcp-client 0.3', () => {
   const raw = {
     url: 'http://x/mcp',
     toolLoading: 'on-demand',
@@ -214,7 +214,7 @@ test('mountConfig прокидывает поля mcp-client 0.2.3', () => {
     oauth: { clientId: 'edt' },
   };
   const config = mountConfig({ name: 'edt', transport: 'streamable-http', raw });
-  for (const key of ALPHA_ONLY_FIELDS) assert.equal(key in config, true, key);
+  for (const key of ['toolLoading', 'catalogDescriptionMaxLength', 'oauth']) assert.equal(key in config, true, key);
   assert.equal(config.toolLoading, 'on-demand');
   assert.equal(config.catalogDescriptionMaxLength, 120);
   assert.deepEqual(config.oauth, { clientId: 'edt' });
@@ -229,16 +229,7 @@ test('mountConfig не отдаёт oauth stdio-серверу', () => {
   assert.equal('oauth' in config, false);
 });
 
-test('mountConfig на legacy-хосте вырезает поля mcp-client 0.2.3', () => {
-  const raw = { url: 'http://x/mcp', toolLoading: 'on-demand', catalogDescriptionMaxLength: 120, oauth: { clientId: 'edt' } };
-  const config = mountConfig({ name: 'edt', transport: 'streamable-http', raw }, { legacy: true });
-  for (const key of ['toolLoading', 'catalogDescriptionMaxLength', 'oauth']) {
-    assert.equal(key in config, false, key);
-  }
-  assert.equal(config.url, 'http://x/mcp');
-});
-
-test('конфиг mountConfig проходит схему mcp-client rc.5', () => {
+test('конфиг mountConfig проходит схему mcp-client 0.3', () => {
   const http = Config(
     mountConfig({
       name: 'edt',
@@ -255,12 +246,9 @@ test('конфиг mountConfig проходит схему mcp-client rc.5', () 
   assert.equal(stdio.transport, 'stdio');
   assert.deepEqual(stdio.args, ['-jar', 'x.jar']);
 
-  // Схема rc.5 не строга: лишние поля она игнорирует, а legacy-вырезание
-  // гарантирует, что до конфига они не доедут.
+  // Схема 0.3 не строга: лишние поля она игнорирует.
   const entry = { name: 'edt', transport: 'streamable-http', raw: { url: 'http://x/mcp', toolLoading: 'on-demand' } };
   assert.doesNotThrow(() => Config(mountConfig(entry)));
-  const legacy = Config(mountConfig(entry, { legacy: true }));
-  for (const key of ALPHA_ONLY_FIELDS) assert.equal(key in legacy, false, key);
 });
 
 test('окружение worktree: блок про имя workspace и edt_workspace', () => {

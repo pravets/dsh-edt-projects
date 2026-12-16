@@ -10,6 +10,27 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-16
+
+### Изменено
+
+- **Совместимость с DSH 0.3.0-rc.2.** `engines.dsh` — `^0.3.0-rc.2`;
+  `@deepseek-ai/dsh-mcp-client` и `@deepseek-ai/dsh-typert-protocol` —
+  peer `^0.3.0-rc.2` + dev `0.3.0-rc.2`; Cordis `~4.2.0` / `4.2.1`; React
+  `^19.3.1`; Node.js `^24.22.3 || >=26.13.1`.
+- Монтирование MCP-серверов только через `McpClientHost`: legacy-ветка
+  mcp-client 0.2.2 (fiber + `connectionStatusOf`) и вырезание полей «0.2.3»
+  удалены. Число инструментов читается через `ctx.tools.getAll()`.
+- Панель состояния: кнопка входа перенесена из левой навигации
+  (`sidebar.panellist`, в 0.3 это глобальная панель `main`) в заголовок сеанса
+  (`conversation.session.header.utilities`); видимость вкладки читается через
+  `useTabInfo`; стили поставляются через `meta().stylesheets` и снимаются
+  рендерером DSH.
+- Каталог холодной сессии читается через
+  `sessionProjections.getProjectionsFromCache(header, ['workingDirectory'], { acceptLowerFormatVersion: true })`.
+- CI/smoke переведены на Node 24.22.3 и DSH `0.3.0-rc.2`; проверки бандла,
+  клиента, smoke и документация обновлены под новые диапазоны и слоты.
+
 ## [0.17.0] - 2026-12-14
 
 ### Добавлено
@@ -740,4 +761,3 @@ GitHub Release, из npm будет удалён после истечения 7
 - GitHub Actions: `ci.yml` (валидация на push/PR) и `release.yml`
   (tarball в GitHub Release по тегу `v*`).
 - MIT-лицензия.
-

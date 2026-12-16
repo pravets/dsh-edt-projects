@@ -20,8 +20,12 @@ const root = join(import.meta.dirname, '..');
 /** Минимальный stateful-раннер React-хуков для детерминированных тестов без DOM. */
 async function withHookRunner(run) {
   const React = (await import('react')).default;
-  const internals = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-  const originalDispatcher = internals.ReactCurrentDispatcher.current;
+  // React 19 держит текущий диспетчер в H; React 18 — в ReactCurrentDispatcher.
+  const internals = React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const legacy = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+  const dispatcherSlot = internals?.H !== undefined ? internals : legacy;
+  const dispatcherKey = internals?.H !== undefined ? 'H' : 'ReactCurrentDispatcher';
+  const originalDispatcher = dispatcherSlot[dispatcherKey]?.current ?? dispatcherSlot[dispatcherKey];
   const states = [];
   const refs = [];
   const memoRecords = [];
@@ -40,7 +44,7 @@ async function withHookRunner(run) {
     deps.length !== prev.deps.length ||
     deps.some((dep, i) => !Object.is(dep, prev.deps[i]));
 
-  internals.ReactCurrentDispatcher.current = {
+  const testDispatcher = {
     useState(init) {
       const idx = cursor++;
       if (states.length <= idx) states.push(typeof init === 'function' ? init() : init);
@@ -80,6 +84,8 @@ async function withHookRunner(run) {
       effects.push({ idx, fn });
     },
   };
+  if (dispatcherKey === 'H') dispatcherSlot.H = testDispatcher;
+  else dispatcherSlot.ReactCurrentDispatcher.current = testDispatcher;
 
   const runEffect = (entry) => {
     const slot = effectSlots[entry.idx];
@@ -127,7 +133,8 @@ async function withHookRunner(run) {
     for (const slot of effectSlots) {
       if (typeof slot?.cleanup === 'function') slot.cleanup();
     }
-    internals.ReactCurrentDispatcher.current = originalDispatcher;
+    if (dispatcherKey === 'H') dispatcherSlot.H = originalDispatcher ?? null;
+    else dispatcherSlot.ReactCurrentDispatcher.current = originalDispatcher;
   }
 }
 

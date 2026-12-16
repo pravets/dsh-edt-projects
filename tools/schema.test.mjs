@@ -163,7 +163,7 @@ test('isKnownPath понимает шаблоны с *', () => {
   assert.equal(isKnownPath('servers.edt.unknown'), false);
 });
 
-test('схема знает поля mcp-client 0.2.3 и поддерево oauth', () => {
+test('схема знает поля mcp-client 0.3 и поддерево oauth', () => {
   for (const key of [
     'servers.edt.toolLoading',
     'servers.edt.catalogDescriptionMaxLength',
@@ -195,7 +195,7 @@ test('схема знает поля mcp-client 0.2.3 и поддерево oaut
   assert.ok(bad.errors.some((line) => line.includes('servers.edt.toolLoading')));
 });
 
-test('upgrade сохраняет поля mcp-client 0.2.3 без предупреждений', () => {
+test('upgrade сохраняет поля mcp-client 0.3 без предупреждений', () => {
   const dir = tempDir();
   writeFileSync(
     fileIn(dir),

@@ -56,9 +56,8 @@
 
 ## Требования
 
-1. **DSH 0.2.2-rc.5 … <0.3** — версия из `engines.dsh` бандла — и профиль
-   (`desktop` или `web`). На rc.5 серверы монтируются через fiber mcp-client, на
-   0.2.3+ — через `McpClientHost`, настройки одинаковы.
+1. **DSH 0.3.x** (включая `0.3.0-rc.2`) — версия из `engines.dsh` бандла — и
+   профиль (`desktop` или `web`). Серверы монтируются через `McpClientHost`.
 2. **EDT 2026.1 / 2026.2 с установленным EDT-MCP**: Help → Install New Software →
    `https://ditrixnew.github.io/EDT-MCP/` → EDT MCP Server Feature → перезапуск.
    Для основного checkout EDT запускается вручную (п. 3); в worktree плагин находит
@@ -528,9 +527,10 @@ force-push, пуш в основную ветку и резолв неразоб
 
 ## Панель состояния
 
-Кнопка **«1С»** в левой навигации DSH (`sidebar.panellist`) открывает вкладку
-**«1С»** в правой колонке (`sidebar.right.pane.tab`, id `dsh-edt-projects`) для
-текущего чата. По умолчанию панель следует за сессией на экране, а селекторы
+Кнопка **«1С»** в заголовке текущего сеанса (`conversation.session.header.utilities`)
+открывает вкладку **«1С»** в правой колонке (`sidebar.right.pane.tab`,
+id `dsh-edt-projects`) для текущего чата. По умолчанию панель следует за
+сессией на экране, а селекторы
 Workspace и сессии позволяют посмотреть любой зарегистрированный проект, не
 переключая активный чат. Панель нужна, чтобы не спрашивать агента: включён ли
 плагин и почему, куда ведёт маршрут, что происходит с EDT и MCP.
@@ -578,7 +578,7 @@ Workspace и сессии позволяют посмотреть любой з�
 | BSL не видит файлы конфигурации | задать `DSH_1C_BSL_LS_ROOT` (корень исходников) |
 | `edt_pin("v8std")` не подключается | проверить `V8STD_MCP_URL` / `servers.v8std.url`, доступ к сети или свой инстанс; без него стандарты можно смотреть на [v8std.ru](https://v8std.ru) |
 | правки не видны в EDT | править через `edt__*`; после ручной правки — `revalidate_objects` или `resync_to_disk` |
-| плагин не появился в списке | `plugin_manager list_bundles`; версия DSH должна попадать в `engines.dsh` бандла (`>=0.2.2-rc.5 <0.3`) |
+| плагин не появился в списке | `plugin_manager list_bundles`; версия DSH должна попадать в `engines.dsh` бандла (`^0.3.0-rc.2`) |
 | отказ `incompatible-version`, бандл пропущен | обновить плагин под установленную версию DSH; `dsh plugin allow-version` — только осознанный риск, а не способ починить |
 | в worktree нет `mcp__edt__*` | `edt_workspace action=status`: `starting` — подождать (импорт 19 проектов ≈ 11 мин), `failed` — смотреть `build/logs/edt.log`, `off` — проверить, что это linked worktree и проект включён |
 | `edt_workspace status`: «EDT-MCP не подтверждён по файлам» | это только эвристика: бандл может стоять в пользовательской `~/.eclipse/...`; готовность подтверждает `/health` после `ready` |
@@ -625,7 +625,7 @@ Smoke ставит бандл из `dist/*.tgz` в одноразовый `DSH_H
 из каталога с `.dsh-1c.json` (должна). Smoke также проверяет, что в профиле нет
 второй копии `@deepseek-ai/dsh-mcp-client`: она остаётся peer-зависимостью хоста.
 Нужен установленный DSH
-(`npm i --no-save @deepseek-ai/dsh@0.2.2-rc.5` или `DSH_BIN`); если порт занят живым
+(`npm i --no-save @deepseek-ai/dsh@0.3.0-rc.2` или `DSH_BIN`); если порт занят живым
 EDT — задайте `SMOKE_PORT`.
 
 **Релиз:** поднять `version` в `packages/dsh-edt-projects/package.json`, добавить
@@ -644,4 +644,3 @@ EDT — задайте `SMOKE_PORT`.
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
-

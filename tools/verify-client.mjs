@@ -131,30 +131,20 @@ function loadClient() {
   };
 
   let factory;
-  /** Стили, реально добавленные в head: проверяем, что apply их установил. */
-  const appended = [];
-  const documentStub = {
-    head: {
-      appendChild(element) {
-        appended.push(element);
-      },
-    },
-    getElementById: (id) => appended.find((element) => element.id === id) ?? null,
-    createElement: () => ({ id: '', textContent: '' }),
-  };
+  let moduleMeta;
   globalThis.window = {
     __ModuleLoader__: {
-      load: ({ id, factory: made }) => {
+      load: ({ id, factory: made, meta }) => {
         assert.equal(id, 'dsh-edt-projects');
         factory = made;
+        moduleMeta = meta;
       },
     },
   };
-  globalThis.document = documentStub;
 
   // Выполняем файл как браузер: он сам вызывает loader.load.
   const code = readFileSync(clientFile, 'utf8');
-  new Function('window', 'document', 'globalThis', code)(globalThis.window, documentStub, globalThis);
+  new Function('window', 'globalThis', code)(globalThis.window, globalThis);
 
   assert.equal(typeof factory, 'function', 'загрузчик не получил factory');
   const exports = factory((name) => {
@@ -162,11 +152,11 @@ function loadClient() {
     if (module === undefined) throw new Error(`неизвестный внешний модуль: ${name}`);
     return module;
   });
-  return { exports, registered, effects, ctx, appended, mounted, tabTypes, openedTabs, nestedScopes };
+  return { exports, registered, effects, ctx, moduleMeta, mounted, tabTypes, openedTabs, nestedScopes };
 }
 
 try {
-  const { exports, registered, effects, ctx, appended, mounted, tabTypes, nestedScopes } = loadClient();
+  const { exports, registered, effects, ctx, moduleMeta, mounted, tabTypes, openedTabs, nestedScopes } = loadClient();
   assert.equal(typeof exports.apply, 'function');
   ok('клиент экспортирует apply()');
 
@@ -208,23 +198,26 @@ try {
   // проверить, что зарегистрировано.
   for (const entry of registered) entry.callback?.();
 
-  // Стиль обязан оказаться в DOM: имя установщика в обёртке и в apply() —
-  // единственная связь, и разошедшееся имя раньше проходило молча.
-  const style = appended.find((element) => element.id === 'dsh-edt-projects-panel');
-  assert.ok(style, 'apply() не установил лист стилей панели');
-  assert.ok(style.textContent.includes('.edt-page'), 'лист стилей пуст или без классов панели');
-  ok(`стиль установлен: ${style.textContent.length} байт`);
+  // В DSH 0.3 стили устанавливает рендерер по meta().stylesheets.
+  assert.equal(typeof moduleMeta, 'function', 'модуль не экспортирует meta()');
+  const stylesheets = moduleMeta().stylesheets;
+  assert.ok(stylesheets?.['client/styles.css'], 'meta() не содержит лист стилей панели');
+  const css = stylesheets['client/styles.css'].text({ asset: () => '' });
+  assert.ok(css.includes('.edt-page'), 'лист стилей пуст или без классов панели');
+  ok(`meta-стили: ${css.length} байт`);
 
   const slotted = registered.filter((item) => item.options !== undefined).map((item) => item.options);
-  const panellist = slotted.find((options) => options.name === 'sidebar.panellist');
+  const headerAction = slotted.find((options) => options.name === 'conversation.session.header.utilities');
   const tabBody = slotted.find((options) => options.name === 'sidebar.right.pane.tab');
-  assert.ok(panellist, 'нет регистрации sidebar.panellist');
+  assert.ok(headerAction, 'нет регистрации conversation.session.header.utilities');
   assert.ok(tabBody, 'нет регистрации sidebar.right.pane.tab');
   // Панель живёт в правой колонке, привязанной к чату, а не занимает main.
   assert.equal(slotted.some((options) => options.name === 'main'), false, 'панель не должна занимать main');
   assert.equal(tabBody.key, 'dsh-edt-projects');
-  assert.ok(typeof panellist.label === 'function', 'у панели нет метки');
-  ok(`слоты: sidebar.panellist + sidebar.right.pane.tab, id=${tabBody.key}`);
+  assert.ok(typeof headerAction.label === 'function', 'у кнопки входа нет метки');
+  // Кнопка входа открывает вкладку только по клику пользователя, не при загрузке.
+  assert.equal(openedTabs.length, 0, 'кнопка входа открыла вкладку при загрузке');
+  ok(`слоты: conversation.session.header.utilities + sidebar.right.pane.tab, id=${tabBody.key}`);
 
   // Стиль устанавливается один раз и не падает без DOM.
   const effectsText = effects.map((fn) => fn.toString()).join('\n');

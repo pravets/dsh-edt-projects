@@ -57,7 +57,7 @@ function readOnlyPorts(overrides = {}) {
     },
     agents: { get: (id) => (id === 's1' ? { id: 's1', session: { header: { cwd: 'C:/git/trade/build/feature-1' } } } : undefined) },
     sessionPersistence: { stat: async () => ({ header: { id: 's2', cwd: 'C:/git/trade' } }) },
-    projectionCache: { cachedSnapshot: () => undefined },
+    sessionProjections: { getProjectionsFromCache: () => undefined },
     // Если бы панель вызывала мутации, они были бы здесь.
     mount: forbidden('mount'),
     unmount: forbidden('unmount'),
@@ -100,7 +100,7 @@ test('чтение холодной сессии не возобновляет �
 test('каталог берётся из кэша проекций, когда origin ещё не записан, не из тела лога', () => {
   const cwd = storedSessionCwd(
     { id: 's2' },
-    { projectionCache: { cachedSnapshot: () => ({ values: { workingDirectory: 'C:/git/trade' } }) } },
+    { sessionProjections: { getProjectionsFromCache: () => ({ values: { workingDirectory: 'C:/git/trade' } }) } },
   );
   assert.equal(cwd, 'C:/git/trade');
 });
@@ -109,8 +109,8 @@ test('битый кэш проекций не роняет чтение', () => 
   const cwd = storedSessionCwd(
     { id: 's2', cwd: 'C:/old' },
     {
-      projectionCache: {
-        cachedSnapshot: () => {
+      sessionProjections: {
+        getProjectionsFromCache: () => {
           throw new Error('corrupt');
         },
       },
@@ -208,7 +208,7 @@ test('холодный cwd проходит через resolveContextCwd: чуж
     assert.equal(
       storedSessionCwd(
         { id: 's2', cwd: join(main, 'sub') },
-        { projectionCache: { cachedSnapshot: () => ({ values: { workingDirectory: other } }) } },
+        { sessionProjections: { getProjectionsFromCache: () => ({ values: { workingDirectory: other } }) } },
       ),
       join(main, 'sub'),
     );
@@ -216,7 +216,11 @@ test('холодный cwd проходит через resolveContextCwd: чуж
     assert.equal(
       storedSessionCwd(
         { id: 's2', cwd: main },
-        { projectionCache: { cachedSnapshot: () => ({ values: { workingDirectory: join(wt, 'sub') } }) } },
+        {
+          sessionProjections: {
+            getProjectionsFromCache: () => ({ values: { workingDirectory: join(wt, 'sub') } }),
+          },
+        },
       ).toLowerCase(),
       realpathSync.native(wt).toLowerCase(),
     );

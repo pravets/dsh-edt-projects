@@ -46,8 +46,6 @@ export const inject = [
   'remote',
   'sidebarRight',
   'sidebarRightTabs',
-  'sessions',
-  'workspaces',
 ];
 
 /**
@@ -55,9 +53,6 @@ export const inject = [
  * @param ctx - браузерный Cordis Context.
  */
 export async function apply(ctx) {
-  // Стиль собирается в lib/client.js и устанавливается один раз на странице.
-  globalThis.__dshEdtPanelStyle?.();
-
   // 1. Контракт монтируется первым и дожидается готовности.
   const unmount = await ctx.remote.$mount(TYPERT_REMOTE);
 
@@ -128,58 +123,42 @@ function registerUi(ctx, root) {
     ),
   );
 
-  // Закреплённый пункт в левой навигации остаётся удобной кнопкой входа: он
-  // открывает ту же вкладку для текущей сессии. Он не занимает main.
-  ctx.slots.inject('sidebar.panellist', () =>
+  // Кнопка входа в заголовке текущего сеанса: слот существует только при
+  // открытом сеансе, поэтому проверять наличие чата на экране не нужно.
+  ctx.slots.inject('conversation.session.header.utilities', () =>
     ctx.slots.register(
       {
-        name: 'sidebar.panellist',
+        name: 'conversation.session.header.utilities',
         id: 'edt-status',
-        order: 40,
+        order: -10,
         label: () => t()('panel'),
         locale: NS,
       },
-      function EdtStatusLauncher() {
-        return h(EdtStatusLauncherButton, { ctx: root, t: t() });
+      function EdtStatusHeaderAction() {
+        return h(EdtStatusHeaderButton, { ctx: root, t: t() });
       },
     ),
   );
 }
 
 /**
- * Кнопка входа: открывает вкладку панели для чата на экране.
- *
- * Использует только публичный сервис `ctx.sidebarRight.openTab`; если сессии
- * на экране нет, кнопка неактивна с объяснением, а не открывает пустую панель.
+ * Кнопка входа в заголовке сеанса: открывает вкладку панели для текущего чата.
+ * Использует только публичный сервис `ctx.sidebarRight.openTab`.
  */
-function EdtStatusLauncherButton({ ctx, t }) {
-  const mounted = useMountedSession(ctx);
-  const disabled = mounted === undefined;
+function EdtStatusHeaderButton({ ctx, t }) {
   return h(
     'button',
     {
       type: 'button',
       className: 'edt-launch',
-      disabled,
-      title: disabled ? t('noAgentHint') : t('openPanel'),
+      title: t('openPanel'),
+      'aria-label': t('openPanel'),
       onClick: () => {
-        if (mounted === undefined) return;
         ctx.sidebarRight.openTab(PANEL_KIND);
       },
     },
     h(EdtStatusIcon, { size: 16 }),
   );
-}
-
-/**
- * Сессия на экране: `ctx.sidebarRight.mounted` меняется до рендера, поэтому
- * значение читается синхронно и подписка только перерисовывает кнопку.
- */
-function useMountedSession(ctx) {
-  const read = () => ctx.sidebarRight.mounted.getSnapshot();
-  const [sessionId, setSessionId] = React.useState(read);
-  React.useEffect(() => ctx.sidebarRight.mounted.subscribe(() => setSessionId(read())), [ctx]);
-  return sessionId;
 }
 
 /**
@@ -189,9 +168,9 @@ function useMountedSession(ctx) {
  * выбирает сессию вручную, переключение чата перерисовывает панель.
  */
 function EdtStatusPanel(props) {
-  const { t: translate, sessionId, remote, useSessions, useWorkspaces, hooks } = props;
+  const { t: translate, sessionId, remote, useSessions, useWorkspaces, useTabInfo } = props;
   const translator = createTranslator(translate ?? ((key) => key));
-  const tabInfo = typeof hooks?.tabInfo === 'function' ? hooks.tabInfo() : undefined;
+  const tabInfo = typeof useTabInfo === 'function' ? useTabInfo() : undefined;
   const active = tabInfo?.tab?.visible ?? true;
 
   // Начальная цель — сессия этой вкладки, если её Workspace известен.

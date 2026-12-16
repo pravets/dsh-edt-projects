@@ -116,9 +116,9 @@ async function main() {
   const bin = dshBin();
   if (!bin) throw new Error('не найден @deepseek-ai/dsh: задайте DSH_BIN или установите пакет');
 
-  // Контракт совместимости — engines.dsh: бандл поддерживает и rc.5 (fiber),
-  // и 0.2.3+ (McpClientHost), поэтому проверяем версию диапазоном с учётом
-  // пре-релизов, как это делает dsh-app-boot.
+  // Контракт совместимости — engines.dsh: бандл поддерживает DSH 0.3.x,
+  // поэтому проверяем версию диапазоном с учётом пре-релизов, как это делает
+  // dsh-app-boot.
   const manifest = readManifest();
   const expectedDsh = manifest.engines?.dsh;
   if (typeof expectedDsh !== 'string' || expectedDsh.trim() === '') throw new Error('в package.json бандла нет engines.dsh');

@@ -38,10 +38,12 @@ export class TargetError extends Error {
 export function storedSessionCwd(header, deps = {}) {
   if (header === undefined || header === null) return undefined;
   let work;
-  const cache = deps.projectionCache;
-  if (cache !== undefined && typeof cache.cachedSnapshot === 'function') {
+  const projections = deps.sessionProjections;
+  if (projections !== undefined && typeof projections.getProjectionsFromCache === 'function') {
     try {
-      const block = cache.cachedSnapshot(header, ['workingDirectory']);
+      const block = projections.getProjectionsFromCache(header, ['workingDirectory'], {
+        acceptLowerFormatVersion: true,
+      });
       const value = block?.values?.workingDirectory;
       if (typeof value === 'string' && value !== '') work = value;
     } catch {
@@ -59,7 +61,7 @@ export function storedSessionCwd(header, deps = {}) {
  * Возвращает `live: true` только когда агент уже существует. Ни одна ветка не
  * создаёт Workspace, сессию или агента.
  * @param request - `{ workspaceId, sessionId }` из Remote-вызова.
- * @param deps - `workspaceRegistry`, `agents`, `sessionPersistence`, `projectionCache`.
+ * @param deps - `workspaceRegistry`, `agents`, `sessionPersistence`, `sessionProjections`.
  * @returns `{ workspaceId, sessionId, agent, cwd, live, workspace }`.
  * @throws {TargetError} когда Workspace не существует, сессия ему не принадлежит
  *   или у сессии нет ни живого агента, ни сохранённого каталога.

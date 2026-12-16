@@ -33,7 +33,7 @@ export async function readProjectStatus(target, ports, options = {}) {
     workspaceRegistry: ports.workspaceRegistry,
     agents: ports.agents,
     sessionPersistence: ports.sessionPersistence,
-    projectionCache: ports.projectionCache,
+    sessionProjections: ports.sessionProjections,
     cwdOf: ports.cwdOf,
     signal: options.signal,
   });

@@ -1,6 +1,6 @@
 {
   "name": "dsh-edt-projects",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "type": "module",
   "description": "Project-scoped MCP hub for 1C development: active only in selected projects, EDT connected up front there, a per-worktree EDT workspace under build/ws, BSL Language Server, a task tracker and the v8std standards MCP mounted on demand, bundled SonarQube and GitLab skills, a read-only 1C status panel, with model-facing usage rules",
   "license": "MIT",
@@ -13,10 +13,19 @@
   "bugs": {
     "url": "https://github.com/pravets/dsh-edt-projects/issues"
   },
-  "keywords": ["dsh", "deepseek-harness", "1c", "1c-edt", "bsl", "bsl-language-server", "mcp", "plugin"],
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "1c",
+    "1c-edt",
+    "bsl",
+    "bsl-language-server",
+    "mcp",
+    "plugin"
+  ],
   "engines": {
-    "node": ">=22.19.0",
-    "dsh": ">=0.2.2-rc.5 <0.3"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.3.0-rc.2"
   },
   "main": "./lib/index.js",
   "exports": {
@@ -41,16 +50,16 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-mcp-client": ">=0.2.2-rc.5 <0.3",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.5 <0.3",
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-mcp-client": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.2",
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
-    "react": "^18.2.0",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-mcp-client": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.2",
+    "react": "^19.3.1",
     "zod": "^4.6.6"
   },
   "dsh": {
@@ -67,9 +76,9 @@
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-api-remote-access"
-      ],
-      "external": ["react", "react/jsx-runtime"]
+        "@deepseek-ai/dsh-api-remote-access",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
     }
   }
 }
